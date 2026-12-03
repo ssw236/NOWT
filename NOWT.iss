@@ -6,7 +6,7 @@
 #define MyAppVersion '1.3.6'
 #define MyAppPublisher 'PWall'
 #define MyAppCopyright 'Soneliem & PWall'
-#define MyAppURL 'https://github.com/pwall2222/NOWT'
+#define MyAppURL 'https://github.com/ssw236/NOWT'
 
 AppName={#MyAppSetupName}
 AppVersion={#MyAppVersion}
@@ -63,6 +63,6 @@ Filename: "{app}\NOWT.exe"; Description: "{cm:LaunchProgram,{#MyAppSetupName}}";
 function InitializeSetup: Boolean;
 begin
   ExtractTemporaryFile('netcorecheck_x64.exe');
-  Dependency_AddDotNet60Desktop;
+  Dependency_AddDotNet100Desktop;
   Result := True;
 end;
