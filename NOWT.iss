@@ -35,13 +35,6 @@ ArchitecturesInstallIn64BitMode=x64
 Name: en; MessagesFile: "compiler:Default.isl"
 
 [Files]
-; #ifdef UseNetCoreCheck
-; download netcorecheck.exe: https://go.microsoft.com/fwlink/?linkid=2135256
-; download netcorecheck_x64.exe: https://go.microsoft.com/fwlink/?linkid=2135504
-Source: "netcorecheck.exe"; Flags: dontcopy noencryption
-Source: "netcorecheck_x64.exe"; Flags: dontcopy noencryption
-; #endif
-
 ;#ifdef UseDirectX
 ;Source: "dxwebsetup.exe"; Flags: dontcopy noencryption
 ;#endif
@@ -62,7 +55,6 @@ Filename: "{app}\NOWT.exe"; Description: "{cm:LaunchProgram,{#MyAppSetupName}}";
 [Code]
 function InitializeSetup: Boolean;
 begin
-  ExtractTemporaryFile('netcorecheck_x64.exe');
   Dependency_AddDotNet100Desktop;
   Result := True;
 end;

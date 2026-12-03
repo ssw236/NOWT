@@ -5,6 +5,10 @@ on:
     # Only main: this workflow bumps the version, tags it and publishes a release.
     branches: [main]
 
+# Pushing the version bump and tag, and the release the build job creates, need write access.
+permissions:
+  contents: write
+
 jobs:
   bump:
     runs-on: ubuntu-latest
