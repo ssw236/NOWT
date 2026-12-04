@@ -1112,6 +1112,9 @@ public class LiveMatch
             ? time
             : DateTimeOffset.MinValue;
 
+    // Returns the player's tracker.gg profile link if they have made it public (linked their
+    // Riot account on tracker.gg). The API answers 200 for those, 451 for private profiles
+    // and 404 for unknown players. api.tracker.network, used before, now blocks these requests.
     private static async Task<Uri> TrackerAsync(string username)
     {
         if (string.IsNullOrEmpty(username))
@@ -1120,8 +1123,7 @@ public class LiveMatch
         {
             var encodedUsername = Uri.EscapeDataString(username);
             var url = new Uri(
-                "https://api.tracker.network/api/v2/valorant/standard/profile/riot/"
-                    + encodedUsername
+                "https://api.tracker.gg/api/v2/valorant/standard/profile/riot/" + encodedUsername
             );
             var response = await DoCachedRequestAsync(
                     Method.Get,
