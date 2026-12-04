@@ -63,6 +63,24 @@ public class LiveMatch
         return false;
     }
 
+    // True while the last lookup found the match still in agent select.
+    public static bool InAgentSelect => Stage == "pre";
+
+    // Whether agent select has ended and the match itself (from the loading screen on) exists.
+    public static async Task<bool> HasMatchStartedAsync()
+    {
+        var client = new RestClient(
+            $"https://glz-{Constants.Shard}-1.{Constants.Region}.a.pvp.net/core-game/v1/players/{Constants.Ppuuid}"
+        );
+        var request = new RestRequest();
+        request.AddHeader("X-Riot-Entitlements-JWT", Constants.EntitlementToken);
+        request.AddHeader("Authorization", $"Bearer {Constants.AccessToken}");
+        request.AddHeader("X-Riot-ClientPlatform", Constants.Platform);
+        request.AddHeader("X-Riot-ClientVersion", Constants.Version);
+        var response = await client.ExecuteGetAsync(request).ConfigureAwait(false);
+        return response.IsSuccessful;
+    }
+
     public async Task<bool> CheckAndSetPartyIdAsync()
     {
         var client = new RestClient(

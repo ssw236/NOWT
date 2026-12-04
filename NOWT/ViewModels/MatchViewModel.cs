@@ -88,8 +88,41 @@ public partial class MatchViewModel : ObservableObject
             CountdownTime = _resettime;
             await GetMatchInfoAsync().ConfigureAwait(false);
         }
+        else if (LiveMatch.InAgentSelect && CountdownTime % 3 == 0)
+        {
+            await RefreshIfMatchStartedAsync();
+        }
 
         CountdownTime--;
+    }
+
+    private bool _checkingMatchStart;
+
+    // Agent select only shows your own team. Every few seconds, check whether it has ended,
+    // so the enemy team shows as soon as the loading screen starts instead of at the next refresh.
+    private async Task RefreshIfMatchStartedAsync()
+    {
+        if (_checkingMatchStart || Overlay.IsBusy)
+            return;
+
+        _checkingMatchStart = true;
+        try
+        {
+            if (await LiveMatch.HasMatchStartedAsync())
+            {
+                Constants.Log.Information("Agent select ended; loading the match");
+                CountdownTime = _resettime;
+                await GetMatchInfoAsync();
+            }
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("RefreshIfMatchStartedAsync failed: {e}", e);
+        }
+        finally
+        {
+            _checkingMatchStart = false;
+        }
     }
 
     [RelayCommand]
