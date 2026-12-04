@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -64,37 +63,10 @@ public class LiveMatch
         return false;
     }
 
-    // Players can hide their account level. Like hidden names, a hidden level is shown only for
-    // you and your party: other players' stay "-". Levels of 0 (not sent) also show as "-".
-    public static string LevelText(int level, bool hidden) =>
-        level > 0 && !hidden ? level.ToString(CultureInfo.InvariantCulture) : "-";
-
-    // Hidden levels seen in this match, so party members' can be shown once parties are known.
-    private readonly ConcurrentDictionary<Guid, int> _hiddenLevels = new();
-
-    private string MatchLevelText(Guid subject, PlayerIdentity identity)
-    {
-        if (identity.HideAccountLevel && subject != Constants.Ppuuid)
-        {
-            _hiddenLevels[subject] = identity.AccountLevel;
-            return "-";
-        }
-        return LevelText(identity.AccountLevel, hidden: false);
-    }
-
-    private void ShowPartyLevels(List<Player> playerList)
-    {
-        var you = playerList.FirstOrDefault(p => p.PlayerUiData?.Puuid == Constants.Ppuuid);
-        var party = you?.PlayerUiData.PartyUuid ?? Guid.Empty;
-        if (party == Guid.Empty)
-            return;
-        foreach (var player in playerList)
-            if (
-                player.PlayerUiData?.PartyUuid == party
-                && _hiddenLevels.TryGetValue(player.PlayerUiData.Puuid, out var level)
-            )
-                player.AccountLevel = LevelText(level, hidden: false);
-    }
+    // Every player's account level, including those who hide it in game. A level of 0 means
+    // Riot didn't send one, so it shows as "-".
+    public static string LevelText(int level) =>
+        level > 0 ? level.ToString(CultureInfo.InvariantCulture) : "-";
 
     // Which side your team starts on. In modes with a spike, Red attacks first and Blue defends.
     // Returns "" for modes without sides (Deathmatch, Team Deathmatch, Escalation, Snowball Fight).
@@ -258,7 +230,7 @@ public class LiveMatch
                     false
                 )
                 .ConfigureAwait(false);
-            player.AccountLevel = MatchLevelText(riotPlayer.Subject, riotPlayer.PlayerIdentity);
+            player.AccountLevel = LevelText(riotPlayer.PlayerIdentity.AccountLevel);
             player.TeamId = "Blue";
             player.Active = Visibility.Visible;
         }
@@ -301,7 +273,7 @@ public class LiveMatch
                     false
                 )
                 .ConfigureAwait(false);
-            player.AccountLevel = MatchLevelText(riotPlayer.Subject, riotPlayer.PlayerIdentity);
+            player.AccountLevel = LevelText(riotPlayer.PlayerIdentity.AccountLevel);
             player.TeamId = riotPlayer.TeamId;
             player.Active = Visibility.Visible;
         }
@@ -508,7 +480,6 @@ public class LiveMatch
 
         try
         {
-            ShowPartyLevels(playerList);
             AddPlayerParties(playerList);
             updateProgress(100);
         }
@@ -542,8 +513,7 @@ public class LiveMatch
         };
         player.IgnData = await GetIgcUsernameAsync(riotPlayer.Subject, false, true)
             .ConfigureAwait(false);
-        // Everyone listed here is in your party, so hidden levels are shown, as names are.
-        player.AccountLevel = LevelText(riotPlayer.PlayerIdentity.AccountLevel, hidden: false);
+        player.AccountLevel = LevelText(riotPlayer.PlayerIdentity.AccountLevel);
         player.TeamId = "Blue";
         player.Active = Visibility.Visible;
         return player;
