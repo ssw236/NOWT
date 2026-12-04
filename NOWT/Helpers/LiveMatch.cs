@@ -379,6 +379,7 @@ public class LiveMatch
         var seasonData = new Guid[4];
         var presencesResponse = new PresencesResponse();
 
+        await ValApi.WaitForStartupUpdateAsync().ConfigureAwait(false);
         await GetPlayers(updateProgress, playerTasks, seasonData, presencesResponse);
 
         playerList.AddRange(await Task.WhenAll(playerTasks).ConfigureAwait(false));
@@ -446,6 +447,7 @@ public class LiveMatch
     {
         var playerList = new List<Player>();
         var playerTasks = new List<Task<Player>>();
+        await ValApi.WaitForStartupUpdateAsync().ConfigureAwait(false);
         var partyInfo = await GetPartyDetailsAsync().ConfigureAwait(false);
 
         await GetPartyPlayers(partyInfo, playerTasks);
@@ -1006,7 +1008,8 @@ public class LiveMatch
             response = await DoCachedRequestAsync(
                     Method.Get,
                     $"https://shared.{Constants.Region}.a.pvp.net/content-service/v3/content",
-                    true
+                    true,
+                    maxAge: TimeSpan.FromHours(1)
                 )
                 .ConfigureAwait(false);
 
@@ -1053,7 +1056,8 @@ public class LiveMatch
         var response = await DoCachedRequestAsync(
                 Method.Get,
                 "https://valorant-api.com/v1/seasons",
-                false
+                false,
+                maxAge: TimeSpan.FromHours(1)
             )
             .ConfigureAwait(false);
 
@@ -1103,7 +1107,8 @@ public class LiveMatch
                     false,
                     false,
                     false,
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.141 Safari/537.36 OverwolfClient/0.190.0.13"
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.141 Safari/537.36 OverwolfClient/0.190.0.13",
+                    TimeSpan.FromHours(1)
                 )
                 .ConfigureAwait(false);
             var numericStatusCode = (short)response.StatusCode;

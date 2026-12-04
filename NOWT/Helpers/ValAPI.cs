@@ -13,6 +13,15 @@ namespace NOWT.Helpers;
 
 public static class ValApi
 {
+    // The startup check of the cached game data. Lookups wait for it, so on first launch
+    // (or after a game update) they don't read files that are still being downloaded.
+    private static Task _startupUpdate = Task.CompletedTask;
+
+    public static void StartUpdate() => _startupUpdate = CheckAndUpdateJsonAsync();
+
+    public static Task WaitForStartupUpdateAsync() =>
+        Task.WhenAny(_startupUpdate, Task.Delay(TimeSpan.FromSeconds(60)));
+
     private static readonly RestClient Client;
     private static readonly RestClient MediaClient;
 

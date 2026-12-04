@@ -8,7 +8,8 @@ namespace NOWT.Helpers;
 
 public static class Constants
 {
-    public static ConcurrentDictionary<string, RestResponse> UrlToBody = new();
+    // Responses of GET requests, with when they were fetched. See Login.DoCachedRequestAsync.
+    public static ConcurrentDictionary<string, (DateTime FetchedAt, RestResponse Response)> UrlToBody = new();
 
     public static readonly List<Guid> BeforeAscendantSeasons =
         new()

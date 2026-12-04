@@ -230,13 +230,19 @@ public static class Login
         bool addRiotAuth,
         bool bypassCache = false,
         bool displayError = true,
-        string? userAgent = null
+        string? userAgent = null,
+        TimeSpan? maxAge = null
     )
     {
+        // Cached responses expire, so ranks and match history update after games while the
+        // app stays open. The default only spares repeat requests within one refresh.
         var attemptCache = method == Method.Get && !bypassCache;
-        if (attemptCache)
-            if (Constants.UrlToBody.TryGetValue(url, out var res))
-                return res;
+        if (
+            attemptCache
+            && Constants.UrlToBody.TryGetValue(url, out var cached)
+            && DateTime.UtcNow - cached.FetchedAt < (maxAge ?? DefaultCacheAge)
+        )
+            return cached.Response;
         var client = new RestClient(url);
 
         if (userAgent is not null)
@@ -258,7 +264,9 @@ public static class Login
         }
 
         if (attemptCache)
-            Constants.UrlToBody.TryAdd(url, response);
+            Constants.UrlToBody[url] = (DateTime.UtcNow, response);
         return response;
     }
+
+    private static readonly TimeSpan DefaultCacheAge = TimeSpan.FromSeconds(30);
 }

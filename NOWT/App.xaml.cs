@@ -80,7 +80,7 @@ public partial class App : Application
             .CreateLogger();
         Constants.Log.Information("Application Start. Version: {Version}", version);
 
-        CheckAndUpdateJsonAsync().ConfigureAwait(false);
+        StartUpdate();
 
         var conventionViewFactory = new NamingConventionViewFactory();
 
