@@ -294,7 +294,7 @@ public partial class MatchDetails
     [ObservableProperty]
     private Uri _mapImage;
 
-    // Where the match is hosted, e.g. "Chicago", and the GamePodID it came from.
+    // Where the match is hosted with your ping to it, e.g. "Chicago (69ms)", and its GamePodID.
     [ObservableProperty]
     private string _server;
 

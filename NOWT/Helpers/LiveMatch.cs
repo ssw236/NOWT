@@ -388,6 +388,7 @@ public class LiveMatch
         string gamePod = matchIdInfo.GamePodId;
         MatchInfo.ServerPod = gamePod;
         MatchInfo.Server = GamePods.DisplayName(gamePod);
+        var pingTask = GetServerPingAsync(gamePod);
 
         if (Stage == "pre")
         {
@@ -398,9 +399,54 @@ public class LiveMatch
                 preMatch.QueueId
             );
             await GetPrePlayers(playerTasks, matchIdInfo, seasonData, presencesResponse);
-            return;
         }
-        await GetLivePlayers(playerTasks, matchIdInfo, seasonData, presencesResponse);
+        else
+        {
+            await GetLivePlayers(playerTasks, matchIdInfo, seasonData, presencesResponse);
+        }
+
+        var ping = await pingTask.ConfigureAwait(false);
+        if (ping is not null && !string.IsNullOrEmpty(MatchInfo.Server))
+            MatchInfo.Server += $" ({ping}ms)";
+    }
+
+    // Your ping to the match's server. The Riot client measures its ping to each server and
+    // shares the results with your party, so it's read from your entry in the party. If the
+    // exact server isn't listed, the lowest ping to a server in the same location is used.
+    private async Task<long?> GetServerPingAsync(string gamePod)
+    {
+        if (string.IsNullOrEmpty(gamePod))
+            return null;
+        try
+        {
+            if (!await CheckAndSetPartyIdAsync().ConfigureAwait(false))
+                return null;
+            var party = await GetPartyDetailsAsync().ConfigureAwait(false);
+            var pings = party?.Members?.FirstOrDefault(m => m.Subject == Constants.Ppuuid)?.Pings;
+            return PingFor(gamePod, pings);
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("GetServerPingAsync failed: {e}", e);
+            return null;
+        }
+    }
+
+    public static long? PingFor(string gamePod, Ping[] pings)
+    {
+        var measured = (pings ?? Array.Empty<Ping>()).Where(p => p?.PingPing > 0).ToList();
+        var exact = measured.FirstOrDefault(
+            p => string.Equals(p.GamePodId, gamePod, StringComparison.OrdinalIgnoreCase)
+        );
+        if (exact is not null)
+            return exact.PingPing;
+
+        var location = GamePods.DisplayName(gamePod);
+        var sameLocation = measured
+            .Where(p => location != "" && GamePods.DisplayName(p.GamePodId) == location)
+            .Select(p => p.PingPing)
+            .ToList();
+        return sameLocation.Count > 0 ? sameLocation.Min() : null;
     }
 
     private void AddPlayerParties(List<Player> playerList)
