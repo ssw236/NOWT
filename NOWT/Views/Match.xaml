@@ -115,6 +115,51 @@
 					<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
 				</Border.Effect>
 				<StackPanel Orientation="Horizontal">
+					<!-- The side your team starts on, shown during agent select only. -->
+					<StackPanel Orientation="Horizontal" Margin="0,0,20,0"
+					            ToolTip="The side your team starts on. Sides swap at half time.">
+						<StackPanel.Style>
+							<Style TargetType="StackPanel">
+								<Setter Property="Visibility" Value="Collapsed" />
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
+										<Setter Property="Visibility" Value="Visible" />
+									</DataTrigger>
+									<DataTrigger Binding="{Binding Path=Match.Side}" Value="Defending">
+										<Setter Property="Visibility" Value="Visible" />
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</StackPanel.Style>
+						<fa:ImageAwesome Height="24" Width="24">
+							<fa:ImageAwesome.Style>
+								<Style TargetType="fa:ImageAwesome">
+									<Setter Property="Icon" Value="Solid_ShieldHalved" />
+									<Setter Property="PrimaryColor" Value="#32e2b2" />
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
+											<Setter Property="Icon" Value="Solid_Bomb" />
+											<Setter Property="PrimaryColor" Value="#ff4654" />
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</fa:ImageAwesome.Style>
+						</fa:ImageAwesome>
+						<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
+						           HorizontalAlignment="Center" VerticalAlignment="Center"
+						           Text="{Binding Path=Match.Side}">
+							<TextBlock.Style>
+								<Style TargetType="TextBlock">
+									<Setter Property="Foreground" Value="#32e2b2" />
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
+											<Setter Property="Foreground" Value="#ff4654" />
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</TextBlock.Style>
+						</TextBlock>
+					</StackPanel>
 					<Image Height="30px" Width="30px" Source="{Binding Path=Match.GameModeImage}" />
 					<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
 					           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"

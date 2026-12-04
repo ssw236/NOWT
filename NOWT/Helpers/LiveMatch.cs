@@ -96,6 +96,24 @@ public class LiveMatch
                 player.AccountLevel = LevelText(level, hidden: false);
     }
 
+    // Which side your team starts on. In modes with a spike, Red attacks first and Blue defends.
+    // Returns "" for modes without sides (Deathmatch, Team Deathmatch, Escalation, Snowball Fight).
+    public static string StartingSide(string teamId, string mode, string queueId)
+    {
+        var spikeMode =
+            string.IsNullOrEmpty(mode)
+            || mode.Contains("Bomb", StringComparison.OrdinalIgnoreCase)
+            || mode.Contains("OneForAll", StringComparison.OrdinalIgnoreCase);
+        if (!spikeMode || queueId is "deathmatch" or "hurm" or "ggteam" or "snowball")
+            return "";
+        return teamId switch
+        {
+            "Red" => "Attacking",
+            "Blue" => "Defending",
+            _ => ""
+        };
+    }
+
     // True while the last lookup found the match still in agent select.
     public static bool InAgentSelect => Stage == "pre";
 
@@ -373,6 +391,12 @@ public class LiveMatch
 
         if (Stage == "pre")
         {
+            PreMatchResponse preMatch = matchIdInfo;
+            MatchInfo.Side = StartingSide(
+                preMatch.AllyTeam?.TeamId,
+                preMatch.Mode,
+                preMatch.QueueId
+            );
             await GetPrePlayers(playerTasks, matchIdInfo, seasonData, presencesResponse);
             return;
         }

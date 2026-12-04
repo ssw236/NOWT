@@ -300,6 +300,10 @@ public partial class MatchDetails
 
     [ObservableProperty]
     private string _serverPod;
+
+    // "Attacking" or "Defending" during agent select (the side your team starts on), else empty.
+    [ObservableProperty]
+    private string _side;
 }
 
 [INotifyPropertyChanged]
