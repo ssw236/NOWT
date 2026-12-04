@@ -12,6 +12,11 @@
 		<Border.Effect>
 			<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
 		</Border.Effect>
+		<!--
+			Card and sprays on the left, then one column per weapon group:
+			sidearms | SMGs, shotguns and melee | rifles | snipers and heavies.
+			The name and the close button share the top row.
+		-->
 		<Grid>
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition MaxWidth="105" />
@@ -30,11 +35,18 @@
 				<RowDefinition />
 			</Grid.RowDefinitions>
 
-			<TextBlock Grid.Column="1" Grid.ColumnSpan="4" Grid.Row="0"
-				Text="{Binding Username, ElementName=Self}"
+			<TextBlock Grid.Column="3" Grid.ColumnSpan="2" Grid.Row="0"
+				Text="{Binding Username, ElementName=Self}" TextTrimming="CharacterEllipsis"
 				FontSize="30" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"
 				VerticalAlignment="Center" Margin="10" />
 
+			<Button
+				Grid.Row="0" Grid.Column="5" Cursor="Hand" Click="CloseBtnClick"
+				Template="{StaticResource ButtonTemplate}" Margin="10" Padding="10">
+				<fa6:ImageAwesome PrimaryColor="#007EF9" Icon="Solid_Xmark" Margin="10" />
+			</Button>
+
+			<!-- Card and sprays -->
 			<controls:InventoryEntryControl
 				Grid.Row="0" Grid.RowSpan="4"
 				Grid.ColumnSpan="2"
@@ -59,27 +71,33 @@
 				Image="{Binding SkinDataObject.Spray4Image, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.Spray4Name, ElementName=Self}" />
 
+			<!-- Sidearms -->
 			<controls:InventoryEntryControl
-				Grid.Column="2" Grid.Row="1"
+				Grid.Column="2" Grid.Row="0"
 				Image="{Binding SkinDataObject.ClassicImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.ClassicName, ElementName=Self}" />
 			<controls:InventoryEntryControl
-				Grid.Column="2" Grid.Row="2"
+				Grid.Column="2" Grid.Row="1"
 				Image="{Binding SkinDataObject.ShortyImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.ShortyName, ElementName=Self}" />
 			<controls:InventoryEntryControl
-				Grid.Column="2" Grid.Row="3"
+				Grid.Column="2" Grid.Row="2"
 				Image="{Binding SkinDataObject.FrenzyImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.FrenzyName, ElementName=Self}" />
 			<controls:InventoryEntryControl
-				Grid.Column="2" Grid.Row="4"
+				Grid.Column="2" Grid.Row="3"
 				Image="{Binding SkinDataObject.GhostImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.GhostName, ElementName=Self}" />
+			<controls:InventoryEntryControl
+				Grid.Column="2" Grid.Row="4"
+				Image="{Binding SkinDataObject.BanditImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.BanditName, ElementName=Self}" />
 			<controls:InventoryEntryControl
 				Grid.Column="2" Grid.Row="5"
 				Image="{Binding SkinDataObject.SheriffImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.SheriffName, ElementName=Self}" />
 
+			<!-- SMGs, shotguns and melee -->
 			<controls:InventoryEntryControl
 				Grid.Column="3" Grid.Row="1"
 				Image="{Binding SkinDataObject.StingerImage, ElementName=Self}"
@@ -96,12 +114,12 @@
 				Grid.Column="3" Grid.Row="4"
 				Image="{Binding SkinDataObject.JudgeImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.JudgeName, ElementName=Self}" />
-			<!-- The sidearm column is full, so the Bandit takes the free slot here. -->
 			<controls:InventoryEntryControl
 				Grid.Column="3" Grid.Row="5"
-				Image="{Binding SkinDataObject.BanditImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.BanditName, ElementName=Self}" />
+				Image="{Binding SkinDataObject.MeleeImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.MeleeName, ElementName=Self}" />
 
+			<!-- Rifles -->
 			<controls:InventoryEntryControl
 				Grid.Column="4" Grid.Row="1"
 				Image="{Binding SkinDataObject.BulldogImage, ElementName=Self}"
@@ -123,41 +141,27 @@
 				Image="{Binding SkinDataObject.WardenImage, ElementName=Self}"
 				TooltipName="{Binding SkinDataObject.WardenName, ElementName=Self}" />
 
-			<controls:InventoryEntryControl
-				Grid.Column="5" Grid.Row="0"
-				Image="{Binding SkinDataObject.MarshalImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.MarshalName, ElementName=Self}" />
-
+			<!-- Snipers and heavies -->
 			<controls:InventoryEntryControl
 				Grid.Column="5" Grid.Row="1"
-				Image="{Binding SkinDataObject.OutlawImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.OutlawName, ElementName=Self}" />
-
+				Image="{Binding SkinDataObject.MarshalImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.MarshalName, ElementName=Self}" />
 			<controls:InventoryEntryControl
 				Grid.Column="5" Grid.Row="2"
-				Image="{Binding SkinDataObject.OperatorImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.OperatorName, ElementName=Self}" />
-
+				Image="{Binding SkinDataObject.OutlawImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.OutlawName, ElementName=Self}" />
 			<controls:InventoryEntryControl
 				Grid.Column="5" Grid.Row="3"
-				Image="{Binding SkinDataObject.AresImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.AresName, ElementName=Self}" />
-
+				Image="{Binding SkinDataObject.OperatorImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.OperatorName, ElementName=Self}" />
 			<controls:InventoryEntryControl
 				Grid.Column="5" Grid.Row="4"
-				Image="{Binding SkinDataObject.OdinImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.OdinName, ElementName=Self}" />
-
+				Image="{Binding SkinDataObject.AresImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.AresName, ElementName=Self}" />
 			<controls:InventoryEntryControl
 				Grid.Column="5" Grid.Row="5"
-				Image="{Binding SkinDataObject.MeleeImage, ElementName=Self}"
-				TooltipName="{Binding SkinDataObject.MeleeName, ElementName=Self}" />
-
-			<Button
-				Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Cursor="Hand" Click="CloseBtnClick"
-				Template="{StaticResource ButtonTemplate}" Margin="10" Padding="20">
-				<fa6:ImageAwesome PrimaryColor="#007EF9" Icon="Solid_Xmark" Margin="10" />
-			</Button>
+				Image="{Binding SkinDataObject.OdinImage, ElementName=Self}"
+				TooltipName="{Binding SkinDataObject.OdinName, ElementName=Self}" />
 
 		</Grid>
 	</Border>
