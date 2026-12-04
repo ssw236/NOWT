@@ -320,6 +320,10 @@ public class LiveMatch
         if (matchIdInfo == null)
             return;
 
+        string gamePod = matchIdInfo.GamePodId;
+        MatchInfo.ServerPod = gamePod;
+        MatchInfo.Server = GamePods.DisplayName(gamePod);
+
         if (Stage == "pre")
         {
             await GetPrePlayers(playerTasks, matchIdInfo, seasonData, presencesResponse);

@@ -119,6 +119,25 @@
 					<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
 					           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
 					           Text="{Binding Path=Match.GameMode}" />
+					<!-- The match's server, hidden until it is known. -->
+					<StackPanel Orientation="Horizontal" Margin="10,0,0,0" ToolTip="{Binding Path=Match.ServerPod}">
+						<StackPanel.Style>
+							<Style TargetType="StackPanel">
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding Path=Match.Server}" Value="{x:Null}">
+										<Setter Property="Visibility" Value="Collapsed" />
+									</DataTrigger>
+									<DataTrigger Binding="{Binding Path=Match.Server}" Value="">
+										<Setter Property="Visibility" Value="Collapsed" />
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</StackPanel.Style>
+						<fa:ImageAwesome Height="24" Width="24" PrimaryColor="White" Icon="Solid_Globe" />
+						<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
+						           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
+						           Text="{Binding Path=Match.Server}" />
+					</StackPanel>
 				</StackPanel>
 
 

@@ -293,6 +293,13 @@ public partial class MatchDetails
 
     [ObservableProperty]
     private Uri _mapImage;
+
+    // Where the match is hosted, e.g. "Chicago", and the GamePodID it came from.
+    [ObservableProperty]
+    private string _server;
+
+    [ObservableProperty]
+    private string _serverPod;
 }
 
 [INotifyPropertyChanged]
