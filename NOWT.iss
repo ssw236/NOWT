@@ -3,7 +3,7 @@
 
 [Setup]
 #define MyAppSetupName 'NOWT'
-#define MyAppVersion '1.6.0'
+#define MyAppVersion '1.7.0'
 #define MyAppPublisher 'PWall'
 #define MyAppCopyright 'Soneliem & PWall'
 #define MyAppURL 'https://github.com/ssw236/NOWT'
