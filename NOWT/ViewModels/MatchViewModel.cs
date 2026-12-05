@@ -90,44 +90,82 @@ public partial class MatchViewModel : ObservableObject
         }
         else if (LiveMatch.InAgentSelect && CountdownTime % 3 == 0)
         {
-            await RefreshIfMatchStartedAsync();
+            await CheckAgentSelectAsync();
         }
 
         CountdownTime--;
     }
 
-    private bool _checkingMatchStart;
+    private bool _checkingAgentSelect;
+    private bool _loading;
+    private bool _waitingAfterDodge;
+    private int _endedChecks;
 
-    // Agent select only shows your own team. Every few seconds, check whether it has ended,
-    // so the enemy team shows as soon as the loading screen starts instead of at the next refresh.
-    private async Task RefreshIfMatchStartedAsync()
+    // After a dodge, how long to wait here for the next agent select before going home.
+    private const int WaitAfterDodgeSeconds = 300;
+
+    // Agent select only shows your own team, and can be dodged. Every few seconds, check
+    // whether it has ended: when the match starts, load it so the enemy team shows from the
+    // loading screen on; when it was dodged, wait for the next agent select and load it as
+    // soon as it starts.
+    private async Task CheckAgentSelectAsync()
     {
-        if (_checkingMatchStart || Overlay.IsBusy)
+        if (_checkingAgentSelect || _loading)
             return;
 
-        _checkingMatchStart = true;
+        _checkingAgentSelect = true;
         try
         {
-            if (await LiveMatch.HasMatchStartedAsync())
+            var change = await LiveMatch.CheckAgentSelectAsync();
+            // Between agent select and the match there can be a moment with neither, so a
+            // dodge only counts once agent select has been gone for two checks in a row.
+            _endedChecks = change == LiveMatch.AgentSelectChange.Ended ? _endedChecks + 1 : 0;
+            switch (change)
             {
-                Constants.Log.Information("Agent select ended; loading the match");
-                CountdownTime = _resettime;
-                await GetMatchInfoAsync();
+                case LiveMatch.AgentSelectChange.Started:
+                    Constants.Log.Information("Agent select ended; loading the match");
+                    CountdownTime = _resettime;
+                    await GetMatchInfoAsync();
+                    break;
+                case LiveMatch.AgentSelectChange.NewAgentSelect:
+                    Constants.Log.Information("A new agent select started; loading it");
+                    CountdownTime = _resettime;
+                    await GetMatchInfoAsync();
+                    break;
+                case LiveMatch.AgentSelectChange.Ended when _endedChecks >= 2 && !_waitingAfterDodge:
+                    Constants.Log.Information("Agent select ended without a match (dodged)");
+                    _waitingAfterDodge = true;
+                    LeftPlayerList = new List<Player>();
+                    RightPlayerList = new List<Player>();
+                    Match = new MatchDetails();
+                    Overlay = new LoadingOverlay
+                    {
+                        IsBusy = true,
+                        Header = "Match dodged",
+                        Content = "Waiting for the next agent select",
+                        Progress = 0
+                    };
+                    CountdownTime = WaitAfterDodgeSeconds;
+                    break;
             }
         }
         catch (Exception e)
         {
-            Constants.Log.Error("RefreshIfMatchStartedAsync failed: {e}", e);
+            Constants.Log.Error("CheckAgentSelectAsync failed: {e}", e);
         }
         finally
         {
-            _checkingMatchStart = false;
+            _checkingAgentSelect = false;
         }
     }
 
     [RelayCommand]
     private async Task GetMatchInfoAsync()
     {
+        if (_loading)
+            return;
+        _loading = true;
+        _waitingAfterDodge = false;
         Overlay = new LoadingOverlay
         {
             IsBusy = true,
@@ -192,13 +230,14 @@ public partial class MatchViewModel : ObservableObject
                 GoHomeEvent?.Invoke();
             }
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            // ignored
+            Constants.Log.Error("GetMatchInfoAsync failed: {e}", e);
         }
         finally
         {
             Overlay.IsBusy = false;
+            _loading = false;
         }
 
         GC.Collect();

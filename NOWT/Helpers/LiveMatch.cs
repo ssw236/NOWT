@@ -104,6 +104,39 @@ public class LiveMatch
         return response.IsSuccessful;
     }
 
+    public enum AgentSelectChange
+    {
+        None, // still in the same agent select, or the check failed
+        Started, // agent select ended and the match is loading
+        NewAgentSelect, // the last one was dodged and a new match was found
+        Ended // agent select ended without a match (dodged), back in the menus or the queue
+    }
+
+    // What happened to the agent select that was last loaded.
+    public static async Task<AgentSelectChange> CheckAgentSelectAsync()
+    {
+        if (await HasMatchStartedAsync().ConfigureAwait(false))
+            return AgentSelectChange.Started;
+
+        var client = new RestClient(
+            $"https://glz-{Constants.Shard}-1.{Constants.Region}.a.pvp.net/pregame/v1/players/{Constants.Ppuuid}"
+        );
+        var request = new RestRequest();
+        request.AddHeader("X-Riot-Entitlements-JWT", Constants.EntitlementToken);
+        request.AddHeader("Authorization", $"Bearer {Constants.AccessToken}");
+        request.AddHeader("X-Riot-ClientPlatform", Constants.Platform);
+        request.AddHeader("X-Riot-ClientVersion", Constants.Version);
+        var response = await client.ExecuteGetAsync<MatchIDResponse>(request).ConfigureAwait(false);
+        if (response.IsSuccessful && response.Data is not null)
+            return response.Data.MatchId == Matchid
+                ? AgentSelectChange.None
+                : AgentSelectChange.NewAgentSelect;
+        // Only a clear "not in agent select" counts; a network error says nothing.
+        return response.StatusCode == System.Net.HttpStatusCode.NotFound
+            ? AgentSelectChange.Ended
+            : AgentSelectChange.None;
+    }
+
     public async Task<bool> CheckAndSetPartyIdAsync()
     {
         var client = new RestClient(
