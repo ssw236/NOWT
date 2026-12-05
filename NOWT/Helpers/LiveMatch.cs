@@ -21,7 +21,7 @@ public class LiveMatch
     public delegate void UpdateProgress(int percentage);
 
     public MatchDetails MatchInfo { get; } = new();
-    private static Guid Matchid { get; set; }
+    public static Guid Matchid { get; private set; }
     private static Guid Partyid { get; set; }
     private static string Stage { get; set; }
     public string QueueId { get; set; }

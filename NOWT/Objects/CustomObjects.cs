@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -17,7 +18,11 @@ public partial class IgnData
     private Uri _trackerUri;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlainName))]
     private string _username;
+
+    // The name without the tracker.gg link marker, for places that can't be clicked.
+    public string PlainName => Username?.Replace(" 🔗", "");
 }
 
 [INotifyPropertyChanged]
@@ -335,6 +340,45 @@ public partial class Player
 
     [ObservableProperty]
     private string _teamId;
+
+    // Stats from the player's last few matches, for the "Last 5" view. Only loaded while it's open.
+    [ObservableProperty]
+    private RecentStatsData _recentStats;
+
+    // The player's latest finished match: tells who queued together when presences don't, and
+    // their level when they hide it in game.
+    public LatestMatchInfo LatestMatch { get; set; }
+}
+
+// MatchId is null when the player has no matches. Level is their account level in that match.
+public sealed record LatestMatchInfo(string MatchId, Guid PartyId, DateTimeOffset Start, int Level);
+
+// One of a player's recent matches, as the "Last 5" view shows it.
+public class RecentMatch
+{
+    public Uri AgentImage { get; init; }
+    public string Kda { get; init; } // "13/5/3"
+    public string ResultColour { get; init; } // green for a win, red for a loss, grey otherwise
+    public string Tooltip { get; init; }
+}
+
+// A player's last few matches and their totals. Replaced as a whole when it changes.
+public class RecentStatsData
+{
+    public List<RecentMatch> Matches { get; init; } = new();
+    public string Kd { get; init; } = "-";
+    public string Acs { get; init; } = "-";
+    public string Headshots { get; init; } = "-";
+    public string Record { get; init; } = "";
+
+    // "Loading…", "No matches in this mode" or "Couldn't load matches"; empty once loaded.
+    public string Status { get; init; } = "";
+
+    // Loaded (matches or none), as opposed to loading or failed.
+    public bool Complete { get; init; }
+
+    public static RecentStatsData Loading => new() { Status = "Loading…" };
+    public static RecentStatsData Failed => new() { Status = "Couldn't load matches" };
 }
 
 [INotifyPropertyChanged]
