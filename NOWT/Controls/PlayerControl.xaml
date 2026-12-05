@@ -66,10 +66,15 @@
 		<!-- 		<BeginStoryboard Storyboard="{StaticResource shrinkStoryboard}" /> -->
 		<!-- 	</EventTrigger> -->
 		<!-- </Border.Triggers> -->
+		<Grid>
+		<!-- Party colour: players who queued together share one. -->
+		<Border Width="5" Margin="5,18" HorizontalAlignment="Left" CornerRadius="2.5"
+		        Background="{Binding PlayerCell.PlayerUiData.PartyColour, ElementName=Self}" />
 		<Grid Margin="15">
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 			</Grid.ColumnDefinitions>
@@ -206,77 +211,82 @@
 
 			<!-- </Viewbox> -->
 
-			<UniformGrid
-				Grid.Row="2"
-				Grid.Column="2"
-				VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Columns="3" Rows="1">
-				<Image
-					Source="{Binding PlayerCell.RankData.RankImages[3], ElementName=Self}"
-					ToolTip="{Binding PlayerCell.RankData.RankNames[3], ElementName=Self}"
-					ToolTipService.InitialShowDelay="0" RenderOptions.BitmapScalingMode="HighQuality">
-					<Image.Effect>
-						<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
-					</Image.Effect>
-				</Image>
-				<Image
-
-					Source="{Binding PlayerCell.RankData.RankImages[2], ElementName=Self}"
-					ToolTip="{Binding PlayerCell.RankData.RankNames[2], ElementName=Self}"
-					ToolTipService.InitialShowDelay="0" RenderOptions.BitmapScalingMode="HighQuality">
-					<Image.Effect>
-						<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
-					</Image.Effect>
-				</Image>
-				<Image
-					Source="{Binding PlayerCell.RankData.RankImages[1], ElementName=Self}"
-					ToolTip="{Binding PlayerCell.RankData.RankNames[1], ElementName=Self}"
-					ToolTipService.InitialShowDelay="0" RenderOptions.BitmapScalingMode="HighQuality">
-					<Image.Effect>
-						<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
-					</Image.Effect>
-				</Image>
-
-			</UniformGrid>
-
-			<UniformGrid
-				Grid.Row="0"
-				Grid.Column="2"
-				VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Columns="3" Rows="1">
-				<Border CornerRadius="50" VerticalAlignment="Stretch" Padding="4"
-				        Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
-				        Background="{Binding PlayerCell.MatchHistoryData.PreviousGameColours[2], ElementName=Self}"
-				        BorderThickness="0">
-					<TextBlock FontFamily="{StaticResource Nunito}" FontStretch="UltraCondensed"
-					           Text="{Binding PlayerCell.MatchHistoryData.PreviousGames[2], ElementName=Self}"
-					           Foreground="#252A40" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-					<Border.Effect>
-						<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
-					</Border.Effect>
-				</Border>
-				<Border CornerRadius="50" VerticalAlignment="Stretch" Margin="2, 0" Padding="4"
-				        Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
-				        Background="{Binding PlayerCell.MatchHistoryData.PreviousGameColours[1], ElementName=Self}"
-				        BorderThickness="0">
-					<TextBlock FontFamily="{StaticResource Nunito}" FontStretch="UltraCondensed"
-					           Text="{Binding PlayerCell.MatchHistoryData.PreviousGames[1], ElementName=Self}"
-					           Foreground="#252A40" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-					<Border.Effect>
-						<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
-					</Border.Effect>
-				</Border>
-				<Border CornerRadius="50" VerticalAlignment="Stretch" Padding="4"
-				        Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
-				        Background="{Binding PlayerCell.MatchHistoryData.PreviousGameColours[0], ElementName=Self}"
-				        BorderThickness="0">
-					<TextBlock FontFamily="{StaticResource Nunito}" FontStretch="UltraCondensed"
-					           Text="{Binding PlayerCell.MatchHistoryData.PreviousGames[0], ElementName=Self}" Foreground="#252A40"
-					           FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-					<Border.Effect>
-						<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
-					</Border.Effect>
-				</Border>
-
-			</UniformGrid>
+			<!-- The player's last 5 matches in the mode being played, newest first: the agent and K/D/A
+			     of each, underlined green for a win and red for a loss (with the RR it gave, if ranked),
+			     then their totals. Scales with the card, up to a size that still leaves the name room
+			     on large windows. -->
+			<Viewbox Grid.Row="0" Grid.RowSpan="3" Grid.Column="2" Margin="12,0" Stretch="Uniform"
+			         MaxHeight="90" VerticalAlignment="Center">
+				<Viewbox.Style>
+					<Style TargetType="Viewbox">
+						<Style.Triggers>
+							<DataTrigger Binding="{Binding PlayerCell.RecentStats, ElementName=Self}" Value="{x:Null}">
+								<Setter Property="Visibility" Value="Collapsed" />
+							</DataTrigger>
+						</Style.Triggers>
+					</Style>
+				</Viewbox.Style>
+				<StackPanel Width="220" TextElement.FontFamily="{StaticResource Nunito}">
+					<TextBlock Margin="2,0,0,2" FontSize="9" FontWeight="Bold" Foreground="#8A93B2"
+					           Text="{Binding PlayerCell.RecentStats.Title, ElementName=Self}" />
+					<Grid Height="51">
+						<ItemsControl ItemsSource="{Binding PlayerCell.RecentStats.Matches, ElementName=Self}">
+							<ItemsControl.ItemsPanel>
+								<ItemsPanelTemplate>
+									<StackPanel Orientation="Horizontal" />
+								</ItemsPanelTemplate>
+							</ItemsControl.ItemsPanel>
+							<ItemsControl.ItemTemplate>
+								<DataTemplate>
+									<StackPanel Width="44" Background="Transparent" ToolTip="{Binding Tooltip}">
+										<Grid Height="36">
+											<Border Width="30" Height="30" VerticalAlignment="Top" BorderThickness="0,0,0,3"
+											        CornerRadius="3" BorderBrush="{Binding ResultColour}" Background="#33000000">
+												<Image Source="{Binding AgentImage}" RenderOptions.BitmapScalingMode="HighQuality" />
+											</Border>
+											<!-- The RR this ranked match gave, on its win or loss line. -->
+											<Border VerticalAlignment="Bottom" HorizontalAlignment="Center" MinWidth="22"
+											        Padding="3,0,3,1" CornerRadius="5" Background="{Binding ResultColour}">
+												<Border.Style>
+													<Style TargetType="Border">
+														<Style.Triggers>
+															<DataTrigger Binding="{Binding Rr}" Value="{x:Null}">
+																<Setter Property="Visibility" Value="Collapsed" />
+															</DataTrigger>
+														</Style.Triggers>
+													</Style>
+												</Border.Style>
+												<TextBlock HorizontalAlignment="Center" FontSize="8.5" FontWeight="Bold"
+												           Foreground="#181E34" Text="{Binding Rr}" />
+											</Border>
+										</Grid>
+										<TextBlock Margin="0,1,0,0" HorizontalAlignment="Center" FontSize="10"
+										           Foreground="#D0D5E6" Text="{Binding Kda}" />
+									</StackPanel>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+						<!-- "Loading…", "No matches in this mode" or "Couldn't load matches". -->
+						<TextBlock Margin="2,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="#8A93B2"
+						           Text="{Binding PlayerCell.RecentStats.Status, ElementName=Self}" />
+					</Grid>
+					<TextBlock Margin="2,2,0,0" FontSize="11" Foreground="#8A93B2">
+						<TextBlock.Style>
+							<Style TargetType="TextBlock">
+								<Style.Triggers>
+									<DataTrigger Binding="{Binding PlayerCell.RecentStats.Matches.Count, ElementName=Self}" Value="0">
+										<Setter Property="Visibility" Value="Hidden" />
+									</DataTrigger>
+								</Style.Triggers>
+							</Style>
+						</TextBlock.Style>
+						<Run Text="K/D " /><Run Foreground="White" FontWeight="SemiBold" Text="{Binding PlayerCell.RecentStats.Kd, ElementName=Self, Mode=OneWay}" />
+						<Run Text="  ACS " /><Run Foreground="White" FontWeight="SemiBold" Text="{Binding PlayerCell.RecentStats.Acs, ElementName=Self, Mode=OneWay}" />
+						<Run Text="  HS " /><Run Foreground="White" FontWeight="SemiBold" Text="{Binding PlayerCell.RecentStats.Headshots, ElementName=Self, Mode=OneWay}" />
+						<Run Text="  " /><Run Foreground="White" FontWeight="SemiBold" Text="{Binding PlayerCell.RecentStats.Record, ElementName=Self, Mode=OneWay}" />
+					</TextBlock>
+				</StackPanel>
+			</Viewbox>
 
 			<Border
 				Grid.Row="0"
@@ -310,38 +320,28 @@
 					Value="{Binding PlayerCell.MatchHistoryData.RankProgress, ElementName=Self}" />
 			</Border>
 
-			<Grid Grid.RowSpan="3" Grid.Row="0" Grid.Column="3" Margin="-15">
-				<Grid.ColumnDefinitions>
-					<ColumnDefinition Width="4*" />
-					<ColumnDefinition Width="1*" />
-				</Grid.ColumnDefinitions>
+			<!-- Ranks in the previous acts, newest on top, beside the current rank. -->
+			<UniformGrid Grid.Row="0" Grid.RowSpan="3" Grid.Column="4" Margin="8,0,0,0" Rows="3" Columns="1">
+				<Image Margin="0,1"
+				       Source="{Binding PlayerCell.RankData.RankImages[1], ElementName=Self}"
+				       ToolTip="{Binding PlayerCell.RankData.RankNames[1], ElementName=Self}"
+				       ToolTipService.InitialShowDelay="0" RenderOptions.BitmapScalingMode="HighQuality" />
+				<Image Margin="0,1"
+				       Source="{Binding PlayerCell.RankData.RankImages[2], ElementName=Self}"
+				       ToolTip="{Binding PlayerCell.RankData.RankNames[2], ElementName=Self}"
+				       ToolTipService.InitialShowDelay="0" RenderOptions.BitmapScalingMode="HighQuality" />
+				<Image Margin="0,1"
+				       Source="{Binding PlayerCell.RankData.RankImages[3], ElementName=Self}"
+				       ToolTip="{Binding PlayerCell.RankData.RankNames[3], ElementName=Self}"
+				       ToolTipService.InitialShowDelay="0" RenderOptions.BitmapScalingMode="HighQuality" />
+			</UniformGrid>
 
-				<Grid.RowDefinitions>
-					<RowDefinition Height="1*" />
-					<RowDefinition Height="4*" />
-				</Grid.RowDefinitions>
-				<Border Background="{Binding PlayerCell.PlayerUiData.PartyColour, ElementName=Self}" Grid.Row="0" Grid.Column="1"
-				        Margin="0"
-				        VerticalAlignment="Stretch" HorizontalAlignment="Stretch" BorderThickness="0" CornerRadius="0 20 0 10">
-					<Image Margin="6">
-						<Image.Source>
-							<DrawingImage>
-								<DrawingImage.Drawing>
-									<DrawingGroup ClipGeometry="M0,0 V512 H640 V0 H0 Z">
-										<GeometryDrawing Brush="{Binding PlayerCell.PlayerUiData.BackgroundColour, ElementName=Self}"
-										                 Geometry="F1 M640,512z M0,0z M96,224C131.3,224 160,195.3 160,160 160,124.7 131.3,96 96,96 60.7,96 32,124.7 32,160 32,195.3 60.7,224 96,224z M544,224C579.3,224 608,195.3 608,160 608,124.7 579.3,96 544,96 508.7,96 480,124.7 480,160 480,195.3 508.7,224 544,224z M576,256L512,256C494.4,256 478.5,263.1 466.9,274.6 507.2,296.7 535.8,336.6 542,384L608,384C625.7,384,640,369.7,640,352L640,320C640,284.7,611.3,256,576,256z M320,256C381.9,256 432,205.9 432,144 432,82.1 381.9,32 320,32 258.1,32 208,82.1 208,144 208,205.9 258.1,256 320,256z M396.8,288L388.5,288C367.7,298 344.6,304 320,304 295.4,304 272.4,298 251.5,288L243.2,288C179.6,288,128,339.6,128,403.2L128,432C128,458.5,149.5,480,176,480L464,480C490.5,480,512,458.5,512,432L512,403.2C512,339.6,460.4,288,396.8,288z M173.1,274.6C161.5,263.1,145.6,256,128,256L64,256C28.7,256,0,284.7,0,320L0,352C0,369.7,14.3,384,32,384L97.9,384C104.2,336.6,132.8,296.7,173.1,274.6z" />
-									</DrawingGroup>
-								</DrawingImage.Drawing>
-							</DrawingImage>
-						</Image.Source>
-					</Image>
-				</Border>
-			</Grid>
 			<Popup Grid.Row="1" Grid.Column="0" x:Name="popup" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
 			       MaxHeight="{Binding Height, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}"
 			       MaxWidth="{Binding Width, RelativeSource={RelativeSource AncestorType={x:Type Window}, Mode=FindAncestor}}"
 			       Placement="Center" StaysOpen="False" PopupAnimation="Fade" AllowsTransparency="True" Margin="5, 10, 5, 5"
 			       PlacementTarget="{Binding RelativeSource={RelativeSource Mode=FindAncestor, AncestorType={x:Type Window}}}" />
+		</Grid>
 		</Grid>
 
 	</Border>

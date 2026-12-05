@@ -48,7 +48,6 @@
 				<ColumnDefinition Width="70" />
 				<ColumnDefinition Width="70" />
 				<ColumnDefinition Width="70" />
-				<ColumnDefinition Width="70" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="*" />
@@ -92,16 +91,8 @@
 				</i:Interaction.Triggers>
 				<fa:ImageAwesome PrimaryColor="#007EF9" Icon="Solid_Pause" Margin="10" />
 			</ToggleButton>
-			<!-- Switches between the player cards and each player's last 5 matches. -->
-			<ToggleButton
-				Grid.Column="4" Margin="7"
-				IsChecked="{Binding ShowRecentMatches}"
-				ToolTip="Show each player's last 5 matches in this mode"
-				Template="{StaticResource ToggleButtonTemplate}">
-				<fa:ImageAwesome PrimaryColor="#007EF9" Icon="Solid_TableList" Margin="10" />
-			</ToggleButton>
 
-			<TextBlock Margin="10" Grid.Column="5"
+			<TextBlock Margin="10" Grid.Column="4"
 			           FontSize="20"
 			           VerticalAlignment="Center"
 			           FontWeight="Normal"
@@ -109,7 +100,7 @@
 			           FontFamily="{StaticResource Nunito}"
 			           Text="{x:Static p:Resources.RefreshingIn}" />
 			<TextBlock Margin="10"
-			           FontSize="20" Grid.Column="6"
+			           FontSize="20" Grid.Column="5"
 			           FontFamily="{StaticResource Nunito}"
 			           VerticalAlignment="Center"
 			           FontWeight="Normal"
@@ -117,7 +108,7 @@
 			           Text="{Binding RefreshTime}" />
 
 			<Border
-				Grid.Column="7" HorizontalAlignment="Right"
+				Grid.Column="6" HorizontalAlignment="Right"
 				Margin="7"
 				CornerRadius="10">
 				<Border.Effect>
@@ -198,7 +189,7 @@
 			</Border>
 
 			<Border
-				Grid.Column="8" HorizontalAlignment="Right" MinWidth="234"
+				Grid.Column="7" HorizontalAlignment="Right" MinWidth="234"
 				Margin="7"
 				CornerRadius="10">
 				<Border.Effect>
@@ -219,16 +210,6 @@
 		</Grid>
 
 		<Grid Grid.Row="1" Grid.Column="0">
-			<!-- The player cards, hidden while the last 5 matches show instead. -->
-			<Grid.Style>
-				<Style TargetType="Grid">
-					<Style.Triggers>
-						<DataTrigger Binding="{Binding ShowRecentMatches}" Value="True">
-							<Setter Property="Visibility" Value="Collapsed" />
-						</DataTrigger>
-					</Style.Triggers>
-				</Style>
-			</Grid.Style>
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="*" />
 				<ColumnDefinition Width="Auto" />
@@ -270,8 +251,6 @@
 			</ItemsControl>
 
 		</Grid>
-		<controls:RecentMatchesControl Grid.Row="1" Grid.Column="0"
-		                               Visibility="{Binding ShowRecentMatches, Converter={StaticResource BooleanToVisibilityConverter}}" />
 		<controls:OverlayControl Grid.Row="1" Grid.Column="0"
 		                         Style="{StaticResource VisibleAnimation}"
 		                         Overlay="{Binding Overlay}"

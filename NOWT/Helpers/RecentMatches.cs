@@ -7,6 +7,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using NOWT.Objects;
 using RestSharp;
 using static NOWT.Helpers.Login;
@@ -61,7 +63,17 @@ public static class RecentMatches
         try
         {
             var queue = queueId is null or "" or "custom" ? null : queueId;
-            var ids = await GetMatchIdsAsync(puuid, queue, Count).ConfigureAwait(false);
+            var history = await GetHistoryAsync(puuid).ConfigureAwait(false);
+            if (history is null)
+                return RecentStatsData.Failed;
+            var ids = history
+                .Where(h => queue is null || h.QueueId == queue)
+                .Select(h => h.MatchId)
+                .Take(Count)
+                .ToList();
+            // Mostly played other modes lately: ask for this mode's matches alone.
+            if (ids.Count < Count && queue is not null && history.Count >= HistoryPage)
+                ids = await GetModeHistoryAsync(puuid, queue).ConfigureAwait(false);
             if (ids is null)
                 return RecentStatsData.Failed;
 
@@ -88,13 +100,13 @@ public static class RecentMatches
             return null;
         try
         {
-            var ids = await GetMatchIdsAsync(puuid, null, 1).ConfigureAwait(false);
-            if (ids is null)
+            var history = await GetHistoryAsync(puuid).ConfigureAwait(false);
+            if (history is null)
                 return null;
-            if (ids.Count == 0)
+            if (history.Count == 0)
                 return new LatestMatchInfo(null, Guid.Empty, default, 0);
 
-            var latest = await GetSummaryAsync(ids[0]).ConfigureAwait(false);
+            var latest = await GetSummaryAsync(history[0].MatchId).ConfigureAwait(false);
             if (latest is null)
                 return null;
             return latest.Players.TryGetValue(puuid, out var line)
@@ -112,7 +124,11 @@ public static class RecentMatches
     // requests are made for a while; whatever is missing is loaded at a later refresh.
     private static DateTime _pausedUntil;
 
-    private static async Task<RestResponse> RequestAsync(string url, bool cache)
+    // One client for all of these requests, so they reuse its connections to Riot instead of
+    // opening a new one each.
+    private static readonly RestClient Client = new();
+
+    private static async Task<RestResponse> RequestAsync(string url)
     {
         if (DateTime.UtcNow < _pausedUntil)
             return null;
@@ -122,16 +138,20 @@ public static class RecentMatches
         {
             if (DateTime.UtcNow < _pausedUntil)
                 return null;
-            response = cache
-                ? await DoCachedRequestAsync(Method.Get, url, true, maxAge: TimeSpan.FromMinutes(2))
-                    .ConfigureAwait(false)
-                : await DoCachedRequestAsync(Method.Get, url, true, bypassCache: true, displayError: false)
-                    .ConfigureAwait(false);
+            var request = new RestRequest(url);
+            AddAuthToRequest(request);
+            response = await Client.ExecuteGetAsync(request).ConfigureAwait(false);
         }
         finally
         {
             Requests.Release();
         }
+        if (!response.IsSuccessful && response.StatusCode != System.Net.HttpStatusCode.TooManyRequests)
+            Constants.Log.Warning(
+                "RecentMatches: request failed ({Status}): {Error}",
+                (int)response.StatusCode,
+                response.ErrorMessage
+            );
         if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {
             var header = response.Headers?.FirstOrDefault(
@@ -149,23 +169,78 @@ public static class RecentMatches
         return response;
     }
 
-    private static async Task<List<string>> GetMatchIdsAsync(Guid puuid, string queue, int count)
-    {
-        var url =
-            $"https://pd.{Constants.Region}.a.pvp.net/match-history/v1/history/{puuid}?startIndex=0&endIndex={count}"
-            + (queue is null ? "" : $"&queue={queue}");
-        var response = await RequestAsync(url, cache: true).ConfigureAwait(false);
-        if (response is null || !response.IsSuccessful || string.IsNullOrEmpty(response.Content))
-            return null;
+    // A player's latest matches in any mode, newest first. One page serves both their latest
+    // match and, usually, their last 5 in the mode being played, so it's fetched once and
+    // shared for a couple of minutes. Null if it couldn't be loaded.
+    private const int HistoryPage = 20;
+    private static readonly TimeSpan HistoryAge = TimeSpan.FromMinutes(2);
 
-        using var doc = JsonDocument.Parse(response.Content);
-        if (!doc.RootElement.TryGetProperty("History", out var history))
-            return new List<string>();
-        return history
-            .EnumerateArray()
-            .Select(h => h.TryGetProperty("MatchID", out var id) ? id.GetString() : null)
-            .Where(id => !string.IsNullOrEmpty(id))
+    private sealed record HistoryEntry(string MatchId, string QueueId);
+
+    private static readonly ConcurrentDictionary<
+        Guid,
+        (DateTime At, Lazy<Task<List<HistoryEntry>>> Fetch)
+    > Histories = new();
+
+    private static Task<List<HistoryEntry>> GetHistoryAsync(Guid puuid)
+    {
+        if (Histories.Count > 200)
+            foreach (var old in Histories.Where(h => DateTime.UtcNow - h.Value.At > HistoryAge))
+                Histories.TryRemove(old.Key, out _);
+
+        var entry = Histories.AddOrUpdate(
+            puuid,
+            _ => NewFetch(),
+            (_, old) => Usable(old) ? old : NewFetch()
+        );
+        return entry.Fetch.Value;
+
+        (DateTime, Lazy<Task<List<HistoryEntry>>>) NewFetch() =>
+            (
+                DateTime.UtcNow,
+                new Lazy<Task<List<HistoryEntry>>>(
+                    () => FetchHistoryAsync(puuid, $"startIndex=0&endIndex={HistoryPage}")
+                )
+            );
+
+        // Still fresh, and not a failure that should be tried again.
+        static bool Usable((DateTime At, Lazy<Task<List<HistoryEntry>>> Fetch) old) =>
+            DateTime.UtcNow - old.At < HistoryAge
+            && !(
+                old.Fetch.IsValueCreated
+                && old.Fetch.Value.IsCompleted
+                && old.Fetch.Value.Result is null
+            );
+    }
+
+    private static async Task<List<string>> GetModeHistoryAsync(Guid puuid, string queue) =>
+        (await FetchHistoryAsync(puuid, $"startIndex=0&endIndex={Count}&queue={queue}")
+            .ConfigureAwait(false))
+            ?.Select(h => h.MatchId)
             .ToList();
+
+    private static async Task<List<HistoryEntry>> FetchHistoryAsync(Guid puuid, string query)
+    {
+        try
+        {
+            var response = await RequestAsync(
+                    $"https://pd.{Constants.Region}.a.pvp.net/match-history/v1/history/{puuid}?{query}"
+                )
+                .ConfigureAwait(false);
+            if (response is null || !response.IsSuccessful || string.IsNullOrEmpty(response.Content))
+                return null;
+
+            using var doc = JsonDocument.Parse(response.Content);
+            return Items(doc.RootElement, "History")
+                .Select(h => new HistoryEntry(Str(h, "MatchID"), Str(h, "QueueID")))
+                .Where(h => !string.IsNullOrEmpty(h.MatchId))
+                .ToList();
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("RecentMatches: match history unreadable: {e}", e);
+            return null;
+        }
     }
 
     private static Task<MatchSummary> GetSummaryAsync(string matchId)
@@ -181,18 +256,22 @@ public static class RecentMatches
 
     private static async Task<MatchSummary> FetchSummaryAsync(string matchId)
     {
-        // Not kept in the shared response cache: details are large, the summary is enough.
-        var response = await RequestAsync(
-                $"https://pd.{Constants.Region}.a.pvp.net/match-details/v1/matches/{matchId}",
-                cache: false
-            )
-            .ConfigureAwait(false);
-        if (response is null || !response.IsSuccessful || string.IsNullOrEmpty(response.Content))
+        // Details are large; only the summary is kept.
+        try
         {
-            Summaries.TryRemove(matchId, out _); // try again next time
-            return null;
+            var response = await RequestAsync(
+                    $"https://pd.{Constants.Region}.a.pvp.net/match-details/v1/matches/{matchId}"
+                )
+                .ConfigureAwait(false);
+            if (response is not null && response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+                return ParseSummary(matchId, response.Content);
         }
-        return ParseSummary(matchId, response.Content);
+        catch (Exception e)
+        {
+            Constants.Log.Error("RecentMatches: match details unreadable: {e}", e);
+        }
+        Summaries.TryRemove(matchId, out _); // try again next time
+        return null;
     }
 
     private static int Int(JsonElement e, string name) =>
@@ -219,7 +298,7 @@ public static class RecentMatches
             ? v.EnumerateArray()
             : Enumerable.Empty<JsonElement>();
 
-    // Keeps only what the "Last 5" view and party grouping need. Names are never read.
+    // Keeps only what the cards and party grouping need. Names are never read.
     private static MatchSummary ParseSummary(string matchId, string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -293,6 +372,35 @@ public static class RecentMatches
     private static Dictionary<string, ValMap> _maps;
     private static Dictionary<Guid, string> _agents;
 
+    // Agent icons show small in the cards, 50 at a time: each agent's is decoded once, at about
+    // that size, and shared by every card instead of each loading the full image.
+    private static readonly ConcurrentDictionary<Guid, ImageSource> AgentIcons = new();
+
+    private static ImageSource AgentIcon(Guid agent)
+    {
+        if (AgentIcons.TryGetValue(agent, out var icon))
+            return icon;
+        var path = Constants.LocalAppDataPath + $"\\ValAPI\\agentsimg\\{agent}.png";
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.UriSource = new Uri(path);
+            image.DecodePixelWidth = 96;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            return AgentIcons.GetOrAdd(agent, image);
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Warning("RecentMatches: agent icon unreadable: {e}", e.Message);
+            return null;
+        }
+    }
+
     private static void LoadNames()
     {
         try
@@ -353,7 +461,6 @@ public static class RecentMatches
             var map =
                 game.MapId is not null && _maps.TryGetValue(game.MapId, out var m) ? m.Name : "";
             var agent = _agents.TryGetValue(me.Agent, out var a) ? a : "";
-            var image = Constants.LocalAppDataPath + $"\\ValAPI\\agentsimg\\{me.Agent}.png";
             var result = won ? "Win" : lost ? "Loss" : "Draw";
             var parts = new List<string>();
             if (map != "")
@@ -369,7 +476,8 @@ public static class RecentMatches
             list.Add(
                 new RecentMatch
                 {
-                    AgentImage = File.Exists(image) ? new Uri(image) : null,
+                    MatchId = game.MatchId,
+                    AgentImage = AgentIcon(me.Agent),
                     Kda = $"{me.Kills}/{me.Deaths}/{me.Assists}",
                     ResultColour = won ? "#32e2b2" : lost ? "#ff4654" : "#7f7f7f",
                     Tooltip = string.Join(" · ", parts)

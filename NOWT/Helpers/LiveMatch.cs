@@ -893,7 +893,7 @@ public class LiveMatch
             }
             var response = await DoCachedRequestAsync(
                     Method.Get,
-                    $"https://pd.{Constants.Region}.a.pvp.net/mmr/v1/players/{puuid}/competitiveupdates?queue=competitive",
+                    $"https://pd.{Constants.Region}.a.pvp.net/mmr/v1/players/{puuid}/competitiveupdates?startIndex=0&endIndex=10&queue=competitive",
                     true
                 )
                 .ConfigureAwait(false);
@@ -921,6 +921,9 @@ public class LiveMatch
             }
 
             history.RankProgress = content.Matches[0].RankedRatingAfterUpdate;
+            // Each ranked match's RR change, shown on that match in the player's last 5.
+            foreach (var update in content.Matches)
+                history.RrByMatch[update.MatchId.ToString()] = update.RankedRatingEarned;
 
             for (int i = 0; i < 3; i++)
             {

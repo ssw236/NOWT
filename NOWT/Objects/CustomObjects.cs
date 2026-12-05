@@ -254,6 +254,9 @@ public partial class MatchHistoryData
 
     [ObservableProperty]
     private int _rankProgress;
+
+    // RR gained or lost in each recent ranked match, by match ID.
+    public Dictionary<string, int> RrByMatch { get; } = new();
 }
 
 public class ValMap
@@ -341,7 +344,7 @@ public partial class Player
     [ObservableProperty]
     private string _teamId;
 
-    // Stats from the player's last few matches, for the "Last 5" view. Only loaded while it's open.
+    // The player's last 5 matches in the mode being played, shown in their card. Loaded after the rest.
     [ObservableProperty]
     private RecentStatsData _recentStats;
 
@@ -353,10 +356,15 @@ public partial class Player
 // MatchId is null when the player has no matches. Level is their account level in that match.
 public sealed record LatestMatchInfo(string MatchId, Guid PartyId, DateTimeOffset Start, int Level);
 
-// One of a player's recent matches, as the "Last 5" view shows it.
+// One of a player's recent matches, as their card shows it.
 public class RecentMatch
 {
-    public Uri AgentImage { get; init; }
+    public string MatchId { get; init; }
+    public System.Windows.Media.ImageSource AgentImage { get; init; } // shared and already decoded
+
+    // RR gained or lost, e.g. "+21" or "-14", for ranked matches; null otherwise. Set before shown.
+    public string Rr { get; set; }
+
     public string Kda { get; init; } // "13/5/3"
     public string ResultColour { get; init; } // green for a win, red for a loss, grey otherwise
     public string Tooltip { get; init; }
@@ -373,6 +381,9 @@ public class RecentStatsData
 
     // "Loading…", "No matches in this mode" or "Couldn't load matches"; empty once loaded.
     public string Status { get; init; } = "";
+
+    // Shown above them, e.g. "LAST 5 RANKED". Set before it is shown.
+    public string Title { get; set; } = "";
 
     // Loaded (matches or none), as opposed to loading or failed.
     public bool Complete { get; init; }

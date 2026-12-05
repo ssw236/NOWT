@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,26 +39,8 @@ public partial class MatchViewModel : ObservableObject
     [ObservableProperty]
     private List<Player> _rightPlayerList;
 
-    // The "Last 5" view: each player's last 5 matches in the mode being played, shown instead
-    // of the player cards while the button next to pause is on. Your team comes first.
-    [ObservableProperty]
-    private bool _showRecentMatches;
-
-    [ObservableProperty]
-    private List<Player> _yourTeam = new();
-
-    [ObservableProperty]
-    private List<Player> _enemyTeam = new();
-
-    [ObservableProperty]
-    private string _yourTeamLabel = "YOUR TEAM";
-
-    [ObservableProperty]
-    private string _enemyTeamLabel = "ENEMY TEAM";
-
-    // e.g. "LAST 5 RANKED"
-    [ObservableProperty]
-    private string _recentMatchesLabel = "LAST 5 MATCHES";
+    // Above each player's last 5 matches in their card, e.g. "LAST 5 RANKED".
+    private string _recentTitle = "LAST 5 MATCHES";
 
     public MatchViewModel()
     {
@@ -162,8 +145,6 @@ public partial class MatchViewModel : ObservableObject
                     LeftPlayerList = new List<Player>();
                     RightPlayerList = new List<Player>();
                     Match = new MatchDetails();
-                    YourTeam = new List<Player>();
-                    EnemyTeam = new List<Player>();
                     Overlay = new LoadingOverlay
                     {
                         IsBusy = true,
@@ -248,14 +229,7 @@ public partial class MatchViewModel : ObservableObject
                 if (newLiveMatch.MatchInfo != null)
                     Match = newLiveMatch.MatchInfo;
 
-                var rightIsYours = RightPlayerList.Any(
-                    p => p.PlayerUiData?.Puuid == Constants.Ppuuid
-                );
-                YourTeam = rightIsYours ? RightPlayerList : LeftPlayerList;
-                EnemyTeam = rightIsYours ? LeftPlayerList : RightPlayerList;
-                YourTeamLabel = sideBySide ? "PLAYERS" : "YOUR TEAM";
-                EnemyTeamLabel = sideBySide ? "PLAYERS" : "ENEMY TEAM";
-                RecentMatchesLabel = "LAST 5 " + ModeLabel(_queueId, Match?.GameMode);
+                _recentTitle = "LAST 5 " + ModeLabel(_queueId, Match?.GameMode);
                 UpdateStats();
 
                 Overlay.IsBusy = false;
@@ -290,7 +264,7 @@ public partial class MatchViewModel : ObservableObject
 
     // Riot limits how often match history can be read, so as little of it as possible is: players'
     // latest matches and last 5 can't change while a match is played, so each is loaded once per
-    // match (and again only if it failed), and the last 5 only while that view is open.
+    // match (and again only if it failed). Refreshes during the match request none of it again.
     private Guid _statsMatchId;
     private readonly ConcurrentDictionary<Guid, LatestMatchInfo> _latestMatches = new();
     private readonly ConcurrentDictionary<Guid, RecentStatsData> _shownStats = new();
@@ -300,8 +274,8 @@ public partial class MatchViewModel : ObservableObject
         LeftPlayerList.Concat(RightPlayerList).Where(p => p.PlayerUiData is not null).ToList();
 
     // Loads what isn't needed for the first view: each player's latest RR changes, then who
-    // queued together when presences don't say (from players' latest matches), then the
-    // "Last 5" view's stats if it's open.
+    // queued together when presences don't say (from players' latest matches), then each
+    // player's last 5 matches. One match history request per player serves the last two.
     private async void UpdateStats()
     {
         var players = CurrentPlayers();
@@ -315,8 +289,7 @@ public partial class MatchViewModel : ObservableObject
         {
             var puuid = player.PlayerUiData.Puuid;
             SetLatestMatch(player, _latestMatches.GetValueOrDefault(puuid));
-            player.RecentStats = _shownStats.GetValueOrDefault(puuid)
-                ?? (ShowRecentMatches ? RecentStatsData.Loading : null);
+            player.RecentStats = _shownStats.GetValueOrDefault(puuid) ?? Titled(RecentStatsData.Loading);
         }
 
         try
@@ -361,16 +334,16 @@ public partial class MatchViewModel : ObservableObject
             player.AccountLevel = LiveMatch.LevelText(latest.Level);
     }
 
-    partial void OnShowRecentMatchesChanged(bool value)
+    private RecentStatsData Titled(RecentStatsData stats)
     {
-        if (value)
-            _ = LoadRecentStatsAsync(CurrentPlayers());
+        stats.Title = _recentTitle;
+        return stats;
     }
 
-    // The "Last 5" view's stats for the players that don't have them yet.
+    // The last 5 matches of the players that don't have them yet.
     private async Task LoadRecentStatsAsync(List<Player> players)
     {
-        if (!ShowRecentMatches || players.Count == 0)
+        if (players.Count == 0)
             return;
         await _recentStatsLock.WaitAsync().ConfigureAwait(false);
         try
@@ -386,7 +359,7 @@ public partial class MatchViewModel : ObservableObject
                     player.RecentStats = shown;
                 else
                 {
-                    player.RecentStats = RecentStatsData.Loading;
+                    player.RecentStats = Titled(RecentStatsData.Loading);
                     missing.Add(player);
                 }
             }
@@ -399,7 +372,12 @@ public partial class MatchViewModel : ObservableObject
                             .ConfigureAwait(false);
                         if (matchId != _statsMatchId)
                             return;
-                        player.RecentStats = stats;
+                        // The RR changes loaded first; ranked matches show theirs.
+                        var rr = player.MatchHistoryData?.RrByMatch;
+                        foreach (var match in stats.Matches)
+                            if (rr is not null && match.MatchId is not null && rr.TryGetValue(match.MatchId, out var change))
+                                match.Rr = change > 0 ? $"+{change}" : change.ToString(CultureInfo.InvariantCulture);
+                        player.RecentStats = Titled(stats);
                         if (stats.Complete)
                             _shownStats[player.PlayerUiData.Puuid] = stats;
                     })
