@@ -984,6 +984,9 @@ public class LiveMatch
                 response.StatusCode,
                 response.ErrorException
             );
+            // Not cached, so the next refresh tries again.
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+                rankData.RankNames[0] = "Rank not loaded: Riot is limiting requests";
             return rankData;
         }
 
@@ -1015,15 +1018,28 @@ public class LiveMatch
                     continue;
 
                 var act = actJsonElement.Deserialize<ActInfo>();
-                var rank = act?.CompetitiveTier ?? 0;
+                ranks[i] = ActTier(act?.CompetitiveTier ?? 0, seasonData[i]);
 
-                if (rank is 1 or 2)
-                    rank = 0;
-                // Before Ascendant was added, Immortal and Radiant were three tiers lower.
-                if (rank >= 21 && Constants.BeforeAscendantSeasons.Contains(seasonData[i]))
-                    rank += 3;
+                // The current act's ranked record, for the win rate.
+                if (i == 0 && act is not null)
+                {
+                    rankData.ActWins = act.NumberOfWinsWithPlacements;
+                    rankData.ActGames = act.NumberOfGames;
+                }
+            }
 
-                ranks[i] = rank;
+            // The peak: the highest rank they won a game at, in any act.
+            foreach (var (seasonKey, actJsonElement) in seasonInfo)
+            {
+                var act = actJsonElement.Deserialize<ActInfo>();
+                if (act is null)
+                    continue;
+                Guid.TryParse(seasonKey, out var season);
+                var tiers = (act.WinsByTier?.Keys ?? Enumerable.Empty<string>())
+                    .Select(key => int.TryParse(key, out var tier) ? tier : 0)
+                    .Append(act.CompetitiveTier);
+                foreach (var tier in tiers)
+                    rankData.PeakTier = Math.Max(rankData.PeakTier, ActTier(tier, season));
             }
         }
 
@@ -1074,31 +1090,57 @@ public class LiveMatch
             }
         }
 
-        try
+        rankData.Tiers = ranks;
+        rankData.PeakTier = Math.Max(rankData.PeakTier, ranks[0]);
+        for (int i = 0; i < ranks.Length; i++)
         {
-            var rankNames = JsonSerializer.Deserialize<Dictionary<int, string>>(
-                await File.ReadAllTextAsync(
-                        Constants.LocalAppDataPath + "\\ValAPI\\competitivetiers.json"
-                    )
-                    .ConfigureAwait(false)
-            );
-
-            for (int i = 0; i < ranks.Length; i++)
-            {
-                rankNames.TryGetValue(ranks[i], out var rank);
-                rankData.RankImages[i] = new Uri(
-                    Constants.LocalAppDataPath + $"\\ValAPI\\ranksimg\\{ranks[i]}.png"
-                );
-                rankData.RankNames[i] = rank;
-            }
+            rankData.RankImages[i] = RankImage(ranks[i]);
+            rankData.RankNames[i] = RankName(ranks[i]);
         }
-        catch (Exception e)
+        if (rankData.PeakTier > 0)
         {
-            Constants.Log.Error("GetPlayerHistoryAsync Failed; rank dictionary error: {e}", e);
+            rankData.PeakImage = RankImage(rankData.PeakTier);
+            rankData.PeakName = RankName(rankData.PeakTier);
         }
 
         return rankData;
     }
+
+    // A rank as Riot numbers it today. Tiers 1 and 2 are unused; before Ascendant was added,
+    // Immortal and Radiant were three tiers lower.
+    public static int ActTier(int tier, Guid season)
+    {
+        if (tier is 1 or 2)
+            return 0;
+        if (tier >= 21 && Constants.BeforeAscendantSeasons.Contains(season))
+            return tier + 3;
+        return tier;
+    }
+
+    private static Dictionary<int, string> _rankNames;
+
+    // A rank's name, e.g. "DIAMOND 2", from valorant-api.com's list; "" if unknown.
+    public static string RankName(int tier)
+    {
+        if (_rankNames is null)
+        {
+            try
+            {
+                _rankNames = JsonSerializer.Deserialize<Dictionary<int, string>>(
+                    File.ReadAllText(Constants.LocalAppDataPath + "\\ValAPI\\competitivetiers.json")
+                );
+            }
+            catch (Exception e)
+            {
+                Constants.Log.Error("Rank names unavailable: {e}", e.Message);
+                return "";
+            }
+        }
+        return _rankNames.TryGetValue(tier, out var name) ? name : "";
+    }
+
+    public static Uri RankImage(int tier) =>
+        new(Constants.LocalAppDataPath + $"\\ValAPI\\ranksimg\\{tier}.png");
 
     private sealed record ActWindow(Guid Id, DateTimeOffset Start, DateTimeOffset End, bool IsActive);
 

@@ -1,0 +1,33 @@
+name: Checks
+
+# Runs NOWT.Checks: which side your team starts on, the rank and smurf hints, and the match
+# view's layout at three window sizes. The release workflow (semver.yml) runs this first, so a
+# failing check stops the release. The renders it checked are kept as an artifact to look at.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Run checks
+        run: dotnet run --project NOWT.Checks --configuration Release -- checks-output
+      # Only for looking at; never stops a release.
+      - name: Keep the renders
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-view-renders
+          path: checks-output

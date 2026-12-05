@@ -195,6 +195,7 @@
 			<RowDefinition />
 			<RowDefinition />
 			<RowDefinition />
+			<RowDefinition Height="Auto" />
 		</Grid.RowDefinitions>
 		<Grid Grid.ColumnSpan="3">
 
@@ -617,6 +618,32 @@
 					</Button>
 				</Viewbox>
 			</Grid>
+		</Border>
+
+		<!-- Notifications and closing to the system tray. -->
+		<Border
+			Grid.Row="5"
+			Grid.ColumnSpan="3"
+			Margin="0 25 0 0"
+			Padding="25 14"
+			Background="#252A40"
+			CornerRadius="20">
+			<Border.Effect>
+				<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
+			</Border.Effect>
+			<StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+			            TextElement.FontFamily="{StaticResource Nunito}" TextElement.FontSize="18">
+				<CheckBox Margin="0 0 50 0" VerticalContentAlignment="Center" Foreground="White"
+				          Click="SaveSettings"
+				          IsChecked="{Binding Source={x:Static p:Settings.Default}, Path=NotifyAgentSelect}"
+				          ToolTip="A Windows notification when agent select starts while NOWT isn't the window you're looking at."
+				          Content="Notify me when agent select starts" />
+				<CheckBox VerticalContentAlignment="Center" Foreground="White"
+				          Click="SaveSettings"
+				          IsChecked="{Binding Source={x:Static p:Settings.Default}, Path=CloseToTray}"
+				          ToolTip="Closing the window keeps NOWT running in the system tray. Right-click its tray icon to exit."
+				          Content="Close to the system tray" />
+			</StackPanel>
 		</Border>
 	</Grid>
 </UserControl>

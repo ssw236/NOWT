@@ -101,10 +101,14 @@ public partial class App : Application
 
         MainWindow = new MainWindow();
         MainWindow.Show();
+        Tray.Start();
+        // Signing out or shutting down Windows really closes NOWT instead of hiding it.
+        SessionEnding += (_, _) => Tray.MarkExiting();
     }
 
     private void Application_Exit(object sender, ExitEventArgs e)
     {
+        Tray.Stop();
         Constants.Log.Information("Application Stop");
         Settings.Default.Save();
         WindowPlace.Save();

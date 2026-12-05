@@ -59,13 +59,13 @@ public static class RecentMatches
     public static async Task<RecentStatsData> GetAsync(Guid puuid, string queueId)
     {
         if (puuid == Guid.Empty)
-            return RecentStatsData.Failed;
+            return Failed;
         try
         {
             var queue = queueId is null or "" or "custom" ? null : queueId;
             var history = await GetHistoryAsync(puuid).ConfigureAwait(false);
             if (history is null)
-                return RecentStatsData.Failed;
+                return Failed;
             var ids = history
                 .Where(h => queue is null || h.QueueId == queue)
                 .Select(h => h.MatchId)
@@ -75,20 +75,20 @@ public static class RecentMatches
             if (ids.Count < Count && queue is not null && history.Count >= HistoryPage)
                 ids = await GetModeHistoryAsync(puuid, queue).ConfigureAwait(false);
             if (ids is null)
-                return RecentStatsData.Failed;
+                return Failed;
 
             var summaries = await Task.WhenAll(ids.Select(GetSummaryAsync)).ConfigureAwait(false);
             var loaded = summaries
                 .Where(s => s is not null && s.Players.ContainsKey(puuid))
                 .ToList();
             if (ids.Count > 0 && loaded.Count == 0)
-                return RecentStatsData.Failed;
+                return Failed;
             return Build(puuid, loaded);
         }
         catch (Exception e)
         {
             Constants.Log.Error("RecentMatches.GetAsync failed: {e}", e);
-            return RecentStatsData.Failed;
+            return Failed;
         }
     }
 
@@ -121,22 +121,20 @@ public static class RecentMatches
     }
 
     // Riot limits how often match history can be read. When it says to slow down, no more
-    // requests are made for a while; whatever is missing is loaded at a later refresh.
-    private static DateTime _pausedUntil;
-
+    // requests are made for a while (see RateLimit); whatever is missing is loaded after.
     // One client for all of these requests, so they reuse its connections to Riot instead of
     // opening a new one each.
     private static readonly RestClient Client = new();
 
     private static async Task<RestResponse> RequestAsync(string url)
     {
-        if (DateTime.UtcNow < _pausedUntil)
+        if (RateLimit.Active)
             return null;
         RestResponse response;
         await Requests.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (DateTime.UtcNow < _pausedUntil)
+            if (RateLimit.Active)
                 return null;
             var request = new RestRequest(url);
             AddAuthToRequest(request);
@@ -146,28 +144,18 @@ public static class RecentMatches
         {
             Requests.Release();
         }
-        if (!response.IsSuccessful && response.StatusCode != System.Net.HttpStatusCode.TooManyRequests)
+        if (!RateLimit.Note(response) && !response.IsSuccessful)
             Constants.Log.Warning(
                 "RecentMatches: request failed ({Status}): {Error}",
                 (int)response.StatusCode,
                 response.ErrorMessage
             );
-        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
-        {
-            var header = response.Headers?.FirstOrDefault(
-                h => string.Equals(h.Name, "Retry-After", StringComparison.OrdinalIgnoreCase)
-            );
-            var wait = int.TryParse(header?.Value?.ToString(), out var seconds) && seconds > 0
-                ? TimeSpan.FromSeconds(Math.Min(seconds, 300))
-                : TimeSpan.FromSeconds(60);
-            _pausedUntil = DateTime.UtcNow + wait;
-            Constants.Log.Warning(
-                "Riot is limiting match history requests; pausing them for {Seconds}s",
-                wait.TotalSeconds
-            );
-        }
         return response;
     }
+
+    // Couldn't load: because Riot is limiting requests (it's loaded again once it stops), or not.
+    private static RecentStatsData Failed =>
+        RateLimit.Active ? RecentStatsData.Limited : RecentStatsData.Failed;
 
     // A player's latest matches in any mode, newest first. One page serves both their latest
     // match and, usually, their last 5 in the mode being played, so it's fetched once and
@@ -486,15 +474,120 @@ public static class RecentMatches
         }
 
         var allShots = head + body + leg;
+        var kd = kills / (double)Math.Max(1, deaths);
         return new RecentStatsData
         {
             Matches = list,
-            Kd = (kills / (double)Math.Max(1, deaths)).ToString("0.00", CultureInfo.InvariantCulture),
+            Kd = kd.ToString("0.00", CultureInfo.InvariantCulture),
             Acs = rounds > 0 ? (score / rounds).ToString(CultureInfo.InvariantCulture) : "-",
             Headshots = allShots > 0 ? $"{100 * head / allShots}%" : "-",
             Record = $"{wins}W {losses}L",
+            KdValue = kd,
+            HeadshotPercent = allShots > 0 ? 100 * head / allShots : null,
             Complete = true
         };
+    }
+
+    // Which of the given players were in one of your recent matches, with you or against you.
+    // Both your match history and theirs list such a match, so it uses only the histories the
+    // cards already loaded, and details of at most a few matches to tell which side they were
+    // on. Players missing from the result weren't found (or their history isn't loaded yet).
+    // The caller leaves out players who hide their name, so this never tells you that a
+    // hidden player is one you met before.
+    public static async Task<Dictionary<Guid, PlayedBeforeInfo>> PlayedBeforeAsync(
+        Guid me,
+        IEnumerable<Guid> others
+    )
+    {
+        var found = new Dictionary<Guid, PlayedBeforeInfo>();
+        try
+        {
+            var mine = await GetHistoryAsync(me).ConfigureAwait(false);
+            if (mine is null || mine.Count == 0)
+                return found;
+            var myIndex = new Dictionary<string, int>();
+            for (var i = 0; i < mine.Count; i++)
+                myIndex.TryAdd(mine[i].MatchId, i);
+
+            var detailsLeft = MaxPlayedBeforeDetails;
+            foreach (var other in others)
+            {
+                var theirs = CachedHistory(other);
+                if (theirs is null)
+                    continue;
+                var shared = theirs
+                    .Where(h => myIndex.ContainsKey(h.MatchId))
+                    .Select(h => myIndex[h.MatchId])
+                    .Distinct()
+                    .OrderBy(i => i)
+                    .ToList();
+                if (shared.Count == 0)
+                {
+                    found[other] = null;
+                    continue;
+                }
+                var latest = mine[shared[0]].MatchId;
+                var summary = CachedSummary(latest);
+                if (summary is null && detailsLeft > 0)
+                {
+                    detailsLeft--;
+                    summary = await GetSummaryAsync(latest).ConfigureAwait(false);
+                }
+                found[other] = DescribePlayedBefore(me, other, shared[0] + 1, shared.Count, summary);
+            }
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("RecentMatches.PlayedBeforeAsync failed: {e}", e);
+        }
+        return found;
+    }
+
+    private const int MaxPlayedBeforeDetails = 6;
+
+    private static List<HistoryEntry> CachedHistory(Guid puuid) =>
+        Histories.TryGetValue(puuid, out var entry)
+        && entry.Fetch.IsValueCreated
+        && entry.Fetch.Value.IsCompletedSuccessfully
+            ? entry.Fetch.Value.Result
+            : null;
+
+    private static MatchSummary CachedSummary(string matchId) =>
+        Summaries.TryGetValue(matchId, out var lazy)
+        && lazy.IsValueCreated
+        && lazy.Value.IsCompletedSuccessfully
+            ? lazy.Value.Result
+            : null;
+
+    private static PlayedBeforeInfo DescribePlayedBefore(
+        Guid me,
+        Guid other,
+        int matchesAgo,
+        int sharedCount,
+        MatchSummary summary
+    )
+    {
+        var when = matchesAgo == 1 ? "in your last match" : $"{matchesAgo} matches ago";
+        var more = sharedCount > 1 ? $" · in {sharedCount} of your last {HistoryPage} matches" : "";
+        if (
+            summary is null
+            || !summary.Players.TryGetValue(me, out var you)
+            || !summary.Players.TryGetValue(other, out var them)
+        )
+            return new PlayedBeforeInfo($"In one of your recent matches, {when}{more}", "#007EF9");
+
+        LoadNames();
+        var agent = _agents.TryGetValue(them.Agent, out var name) ? name + " " : "";
+        var line = $"{agent}{them.Kills}/{them.Deaths}/{them.Assists}";
+        summary.Teams.TryGetValue(you.TeamId ?? "", out var yourTeam);
+        var outcome =
+            yourTeam is null ? ""
+            : yourTeam.Won ? " · you won"
+            : summary.Teams.Values.Any(t => t.Won) ? " · you lost"
+            : " · draw";
+        return you.TeamId is not null && you.TeamId == them.TeamId
+            ? new PlayedBeforeInfo($"On your team {when} ({line}){outcome}{more}", "#32e2b2")
+            : new PlayedBeforeInfo($"Played against you {when} ({line}){outcome}{more}", "#ff4654");
     }
 
     // Presences only show the parties of some players (your friends, for example). Players

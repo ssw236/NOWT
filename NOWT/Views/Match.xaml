@@ -24,6 +24,28 @@
 	<UserControl.Resources>
 		<BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
 		<converters:InverseBooleanConverter x:Key="InverseBooleanConverter" />
+		<!-- A team's average rank, shown above its cards. -->
+		<DataTemplate x:Key="TeamAverageHeader">
+			<StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding Tooltip}">
+				<TextBlock FontFamily="{StaticResource Nunito}" FontSize="12" FontWeight="Bold"
+				           Foreground="#8A93B2" VerticalAlignment="Center" Text="AVG RANK" />
+				<Image Height="20" Width="20" Margin="8,0,6,0" VerticalAlignment="Center"
+				       Source="{Binding Image}" />
+				<TextBlock FontFamily="{StaticResource Nunito}" FontSize="15" FontWeight="SemiBold"
+				           Foreground="White" VerticalAlignment="Center" Text="{Binding Name}" />
+			</StackPanel>
+		</DataTemplate>
+		<!-- Hidden when the team has no ranked players, or there is no team on that side. -->
+		<Style x:Key="TeamAverageHeaderStyle" TargetType="ContentControl">
+			<Setter Property="ContentTemplate" Value="{StaticResource TeamAverageHeader}" />
+			<Setter Property="Margin" Value="16,8,0,0" />
+			<Setter Property="HorizontalAlignment" Value="Left" />
+			<Style.Triggers>
+				<Trigger Property="Content" Value="{x:Null}">
+					<Setter Property="Visibility" Value="Collapsed" />
+				</Trigger>
+			</Style.Triggers>
+		</Style>
 	</UserControl.Resources>
 	<UserControl.Triggers>
 		<EventTrigger RoutedEvent="Loaded">
@@ -92,20 +114,52 @@
 				<fa:ImageAwesome PrimaryColor="#007EF9" Icon="Solid_Pause" Margin="10" />
 			</ToggleButton>
 
-			<TextBlock Margin="10" Grid.Column="4"
-			           FontSize="20"
-			           VerticalAlignment="Center"
-			           FontWeight="Normal"
-			           Foreground="White"
-			           FontFamily="{StaticResource Nunito}"
-			           Text="{x:Static p:Resources.RefreshingIn}" />
-			<TextBlock Margin="10"
-			           FontSize="20" Grid.Column="5"
-			           FontFamily="{StaticResource Nunito}"
-			           VerticalAlignment="Center"
-			           FontWeight="Normal"
-			           Foreground="#007EF9"
-			           Text="{Binding RefreshTime}" />
+			<!-- The refresh countdown, or while Riot is limiting requests, when NOWT tries again. -->
+			<StackPanel Grid.Column="4" Grid.ColumnSpan="2" Orientation="Horizontal">
+				<StackPanel.Resources>
+					<Style x:Key="ShownWhenNotLimited" TargetType="TextBlock">
+						<Setter Property="Visibility" Value="Collapsed" />
+						<Style.Triggers>
+							<DataTrigger Binding="{Binding RateLimitNotice}" Value="{x:Null}">
+								<Setter Property="Visibility" Value="Visible" />
+							</DataTrigger>
+						</Style.Triggers>
+					</Style>
+				</StackPanel.Resources>
+				<TextBlock Margin="10"
+				           FontSize="20"
+				           VerticalAlignment="Center"
+				           FontWeight="Normal"
+				           Foreground="White"
+				           FontFamily="{StaticResource Nunito}"
+				           Style="{StaticResource ShownWhenNotLimited}"
+				           Text="{x:Static p:Resources.RefreshingIn}" />
+				<TextBlock Margin="10"
+				           FontSize="20"
+				           FontFamily="{StaticResource Nunito}"
+				           VerticalAlignment="Center"
+				           FontWeight="Normal"
+				           Foreground="#007EF9"
+				           Style="{StaticResource ShownWhenNotLimited}"
+				           Text="{Binding RefreshTime}" />
+				<Border Margin="10,0" Padding="12,5" VerticalAlignment="Center" CornerRadius="10" Background="#F5A623"
+				        ToolTip="Riot is limiting how often NOWT can ask for match data. Ranks and matches that didn't load will load once it stops.">
+					<Border.Style>
+						<Style TargetType="Border">
+							<Style.Triggers>
+								<DataTrigger Binding="{Binding RateLimitNotice}" Value="{x:Null}">
+									<Setter Property="Visibility" Value="Collapsed" />
+								</DataTrigger>
+							</Style.Triggers>
+						</Style>
+					</Border.Style>
+					<StackPanel Orientation="Horizontal">
+						<fa:ImageAwesome Width="15" Height="15" Margin="0,0,7,0" Icon="Solid_HourglassHalf" PrimaryColor="#181E34" />
+						<TextBlock FontFamily="{StaticResource Nunito}" FontSize="15" FontWeight="SemiBold" Foreground="#181E34"
+						           VerticalAlignment="Center" Text="{Binding RateLimitNotice}" />
+					</StackPanel>
+				</Border>
+			</StackPanel>
 
 			<Border
 				Grid.Column="6" HorizontalAlignment="Right"
@@ -114,76 +168,79 @@
 				<Border.Effect>
 					<DropShadowEffect BlurRadius="5" ShadowDepth="3" />
 				</Border.Effect>
-				<StackPanel Orientation="Horizontal">
-					<!-- The side your team starts on, shown during agent select only. -->
-					<StackPanel Orientation="Horizontal" Margin="0,0,20,0"
-					            ToolTip="The side your team starts on. Sides swap at half time.">
-						<StackPanel.Style>
-							<Style TargetType="StackPanel">
-								<Setter Property="Visibility" Value="Collapsed" />
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
-										<Setter Property="Visibility" Value="Visible" />
-									</DataTrigger>
-									<DataTrigger Binding="{Binding Path=Match.Side}" Value="Defending">
-										<Setter Property="Visibility" Value="Visible" />
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</StackPanel.Style>
-						<fa:ImageAwesome Height="24" Width="24">
-							<fa:ImageAwesome.Style>
-								<Style TargetType="fa:ImageAwesome">
-									<Setter Property="Icon" Value="Solid_ShieldHalved" />
-									<Setter Property="PrimaryColor" Value="#32e2b2" />
+				<!-- Shrinks to fit when the side, mode and server are too wide for the window. -->
+				<Viewbox x:Name="ModeAndServer" StretchDirection="DownOnly">
+					<StackPanel Orientation="Horizontal">
+						<!-- The side your team starts on, shown during agent select only. -->
+						<StackPanel Orientation="Horizontal" Margin="0,0,20,0"
+						            ToolTip="The side your team starts on. Sides swap at half time.">
+							<StackPanel.Style>
+								<Style TargetType="StackPanel">
+									<Setter Property="Visibility" Value="Collapsed" />
 									<Style.Triggers>
 										<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
-											<Setter Property="Icon" Value="Solid_Bomb" />
-											<Setter Property="PrimaryColor" Value="#ff4654" />
+											<Setter Property="Visibility" Value="Visible" />
+										</DataTrigger>
+										<DataTrigger Binding="{Binding Path=Match.Side}" Value="Defending">
+											<Setter Property="Visibility" Value="Visible" />
 										</DataTrigger>
 									</Style.Triggers>
 								</Style>
-							</fa:ImageAwesome.Style>
-						</fa:ImageAwesome>
-						<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
-						           HorizontalAlignment="Center" VerticalAlignment="Center"
-						           Text="{Binding Path=Match.Side}">
-							<TextBlock.Style>
-								<Style TargetType="TextBlock">
-									<Setter Property="Foreground" Value="#32e2b2" />
-									<Style.Triggers>
-										<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
-											<Setter Property="Foreground" Value="#ff4654" />
-										</DataTrigger>
-									</Style.Triggers>
-								</Style>
-							</TextBlock.Style>
-						</TextBlock>
-					</StackPanel>
-					<Image Height="30px" Width="30px" Source="{Binding Path=Match.GameModeImage}" />
-					<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
-					           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
-					           Text="{Binding Path=Match.GameMode}" />
-					<!-- The match's server, hidden until it is known. -->
-					<StackPanel Orientation="Horizontal" Margin="10,0,0,0" ToolTip="{Binding Path=Match.ServerPod}">
-						<StackPanel.Style>
-							<Style TargetType="StackPanel">
-								<Style.Triggers>
-									<DataTrigger Binding="{Binding Path=Match.Server}" Value="{x:Null}">
-										<Setter Property="Visibility" Value="Collapsed" />
-									</DataTrigger>
-									<DataTrigger Binding="{Binding Path=Match.Server}" Value="">
-										<Setter Property="Visibility" Value="Collapsed" />
-									</DataTrigger>
-								</Style.Triggers>
-							</Style>
-						</StackPanel.Style>
-						<fa:ImageAwesome Height="24" Width="24" PrimaryColor="White" Icon="Solid_Globe" />
+							</StackPanel.Style>
+							<fa:ImageAwesome Height="24" Width="24">
+								<fa:ImageAwesome.Style>
+									<Style TargetType="fa:ImageAwesome">
+										<Setter Property="Icon" Value="Solid_ShieldHalved" />
+										<Setter Property="PrimaryColor" Value="#32e2b2" />
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
+												<Setter Property="Icon" Value="Solid_Bomb" />
+												<Setter Property="PrimaryColor" Value="#ff4654" />
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</fa:ImageAwesome.Style>
+							</fa:ImageAwesome>
+							<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
+							           HorizontalAlignment="Center" VerticalAlignment="Center"
+							           Text="{Binding Path=Match.Side}">
+								<TextBlock.Style>
+									<Style TargetType="TextBlock">
+										<Setter Property="Foreground" Value="#32e2b2" />
+										<Style.Triggers>
+											<DataTrigger Binding="{Binding Path=Match.Side}" Value="Attacking">
+												<Setter Property="Foreground" Value="#ff4654" />
+											</DataTrigger>
+										</Style.Triggers>
+									</Style>
+								</TextBlock.Style>
+							</TextBlock>
+						</StackPanel>
+						<Image Height="30px" Width="30px" Source="{Binding Path=Match.GameModeImage}" />
 						<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
 						           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
-						           Text="{Binding Path=Match.Server}" />
+						           Text="{Binding Path=Match.GameMode}" />
+						<!-- The match's server, hidden until it is known. -->
+						<StackPanel Orientation="Horizontal" Margin="10,0,0,0" ToolTip="{Binding Path=Match.ServerPod}">
+							<StackPanel.Style>
+								<Style TargetType="StackPanel">
+									<Style.Triggers>
+										<DataTrigger Binding="{Binding Path=Match.Server}" Value="{x:Null}">
+											<Setter Property="Visibility" Value="Collapsed" />
+										</DataTrigger>
+										<DataTrigger Binding="{Binding Path=Match.Server}" Value="">
+											<Setter Property="Visibility" Value="Collapsed" />
+										</DataTrigger>
+									</Style.Triggers>
+								</Style>
+							</StackPanel.Style>
+							<fa:ImageAwesome Height="24" Width="24" PrimaryColor="White" Icon="Solid_Globe" />
+							<TextBlock FontFamily="{StaticResource Nunito}" FontSize="25" FontWeight="SemiBold" Margin="10"
+							           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
+							           Text="{Binding Path=Match.Server}" />
+						</StackPanel>
 					</StackPanel>
-				</StackPanel>
+				</Viewbox>
 
 
 			</Border>
@@ -210,12 +267,21 @@
 		</Grid>
 
 		<Grid Grid.Row="1" Grid.Column="0">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="*" />
+			</Grid.RowDefinitions>
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="*" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="*" />
 			</Grid.ColumnDefinitions>
-			<ItemsControl ItemsSource="{Binding LeftPlayerList}" Margin="5">
+			<!-- Each team's average rank. Both share a row, so the two teams' cards stay level. -->
+			<ContentControl x:Name="LeftAverageHeader" Style="{StaticResource TeamAverageHeaderStyle}"
+			                Content="{Binding LeftAverage}" />
+			<ContentControl x:Name="RightAverageHeader" Grid.Column="2" Style="{StaticResource TeamAverageHeaderStyle}"
+			                Content="{Binding RightAverage}" />
+			<ItemsControl Grid.Row="1" ItemsSource="{Binding LeftPlayerList}" Margin="5">
 				<ItemsControl.ItemsPanel>
 					<ItemsPanelTemplate>
 						<UniformGrid Columns="1" Margin="5" />
@@ -230,12 +296,12 @@
 				</ItemsControl.ItemTemplate>
 			</ItemsControl>
 
-			<StackPanel Grid.Column="1" Orientation="Horizontal">
+			<StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
 				<Separator Width="4" Margin="6 20 6 30"
 				           Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Background="#181E34"
 				           BorderThickness="0" />
 			</StackPanel>
-			<ItemsControl Grid.Column="2" ItemsSource="{Binding RightPlayerList}" Margin="5">
+			<ItemsControl Grid.Row="1" Grid.Column="2" ItemsSource="{Binding RightPlayerList}" Margin="5">
 				<ItemsControl.ItemsPanel>
 					<ItemsPanelTemplate>
 						<UniformGrid Columns="1" Margin="5" />

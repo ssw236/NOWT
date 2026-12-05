@@ -39,6 +39,17 @@ public partial class MatchViewModel : ObservableObject
     [ObservableProperty]
     private List<Player> _rightPlayerList;
 
+    // Each team's average current rank, shown in the top bar; null when not known.
+    [ObservableProperty]
+    private TeamAverage _leftAverage;
+
+    [ObservableProperty]
+    private TeamAverage _rightAverage;
+
+    // While Riot is limiting requests, says so and when NOWT tries again; null otherwise.
+    [ObservableProperty]
+    private string _rateLimitNotice;
+
     // Above each player's last 5 matches in their card, e.g. "LAST 5 RANKED".
     private string _recentTitle = "LAST 5 MATCHES";
 
@@ -89,6 +100,11 @@ public partial class MatchViewModel : ObservableObject
     private async void UpdateTimersAsync(object sender, EventArgs e)
     {
         RefreshTime = CountdownTime + "s";
+        var notice = RateLimit.Active
+            ? $"Riot rate limit: retrying in {RateLimit.SecondsLeft}s"
+            : null;
+        if (notice != RateLimitNotice)
+            RateLimitNotice = notice;
         if (CountdownTime <= 0)
         {
             CountdownTime = _resettime;
@@ -144,6 +160,8 @@ public partial class MatchViewModel : ObservableObject
                     _waitingAfterDodge = true;
                     LeftPlayerList = new List<Player>();
                     RightPlayerList = new List<Player>();
+                    LeftAverage = null;
+                    RightAverage = null;
                     Match = new MatchDetails();
                     Overlay = new LoadingOverlay
                     {
@@ -226,8 +244,17 @@ public partial class MatchViewModel : ObservableObject
 
                 AllPlayers.Clear();
 
+                // Modes without teams show the whole lobby's average.
+                LeftAverage = PlayerHints.AverageRank(
+                    (sideBySide ? LeftPlayerList.Concat(RightPlayerList) : LeftPlayerList).Select(CurrentTier)
+                );
+                RightAverage = sideBySide ? null : PlayerHints.AverageRank(RightPlayerList.Select(CurrentTier));
+
                 if (newLiveMatch.MatchInfo != null)
                     Match = newLiveMatch.MatchInfo;
+
+                if (LiveMatch.InAgentSelect)
+                    Tray.NotifyAgentSelect(LiveMatch.Matchid, Match?.Map, Match?.GameMode);
 
                 _recentTitle = "LAST 5 " + ModeLabel(_queueId, Match?.GameMode);
                 UpdateStats();
@@ -270,8 +297,104 @@ public partial class MatchViewModel : ObservableObject
     private readonly ConcurrentDictionary<Guid, RecentStatsData> _shownStats = new();
     private readonly SemaphoreSlim _recentStatsLock = new(1);
 
+    // Who was in one of your recent matches; null for players checked and not found.
+    private readonly ConcurrentDictionary<Guid, PlayedBeforeInfo> _playedBefore = new();
+
     private List<Player> CurrentPlayers() =>
         LeftPlayerList.Concat(RightPlayerList).Where(p => p.PlayerUiData is not null).ToList();
+
+    private static int CurrentTier(Player player) => player.RankData?.Tiers?.FirstOrDefault() ?? 0;
+
+    // Your party's ID in this match, or Guid.Empty if you queued alone.
+    private static Guid YourParty(IEnumerable<Player> players) =>
+        players.FirstOrDefault(p => p.PlayerUiData.Puuid == Constants.Ppuuid)?.PlayerUiData.PartyUuid
+        ?? Guid.Empty;
+
+    // You and the players you queued with get no badges: you know who they are.
+    private static bool IsYouOrYourParty(Player player, Guid yourParty) =>
+        player.PlayerUiData.Puuid == Constants.Ppuuid
+        || (yourParty != Guid.Empty && player.PlayerUiData.PartyUuid == yourParty);
+
+    private static string SmurfHintFor(Player player, RecentStatsData stats, Guid yourParty)
+    {
+        if (IsYouOrYourParty(player, yourParty))
+            return null;
+        int.TryParse(player.AccountLevel, NumberStyles.None, CultureInfo.InvariantCulture, out var level);
+        var rank = player.RankData;
+        return PlayerHints.SmurfHint(
+            level,
+            CurrentTier(player),
+            rank?.PeakTier ?? 0,
+            stats?.KdValue,
+            stats?.HeadshotPercent,
+            rank?.ActWins ?? 0,
+            rank?.ActGames ?? 0
+        );
+    }
+
+    // Marks the players who were in one of your recent matches. Players who hide their name
+    // ("----") are left out, so a hidden player is never shown as one you met before.
+    private async Task UpdatePlayedBeforeAsync(List<Player> players)
+    {
+        try
+        {
+            var yourParty = YourParty(players);
+            var candidates = players
+                .Where(
+                    p =>
+                        !IsYouOrYourParty(p, yourParty)
+                        && p.IgnData?.Username is { Length: > 0 } name
+                        && name != "----"
+                )
+                .ToList();
+            foreach (var player in candidates)
+                if (_playedBefore.TryGetValue(player.PlayerUiData.Puuid, out var known))
+                    player.PlayedBefore = known;
+
+            var toCheck = candidates.Where(p => !_playedBefore.ContainsKey(p.PlayerUiData.Puuid)).ToList();
+            if (toCheck.Count == 0)
+                return;
+            var matchId = _statsMatchId;
+            var found = await RecentMatches
+                .PlayedBeforeAsync(Constants.Ppuuid, toCheck.Select(p => p.PlayerUiData.Puuid))
+                .ConfigureAwait(false);
+            if (matchId != _statsMatchId)
+                return;
+            foreach (var player in toCheck)
+                if (found.TryGetValue(player.PlayerUiData.Puuid, out var info))
+                {
+                    _playedBefore[player.PlayerUiData.Puuid] = info;
+                    player.PlayedBefore = info;
+                }
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("UpdatePlayedBeforeAsync failed: {e}", e);
+        }
+    }
+
+    // When Riot limited requests while loading, loads what's missing once it stops.
+    private bool _retryScheduled;
+
+    private async void RetryWhenLimitEnds()
+    {
+        if (_retryScheduled)
+            return;
+        _retryScheduled = true;
+        var matchId = _statsMatchId;
+        try
+        {
+            var wait = RateLimit.Until - DateTime.UtcNow + TimeSpan.FromSeconds(2);
+            if (wait > TimeSpan.Zero)
+                await Task.Delay(wait).ConfigureAwait(false);
+        }
+        finally
+        {
+            _retryScheduled = false;
+        }
+        if (matchId == _statsMatchId && !_loading)
+            UpdateStats();
+    }
 
     // Loads what isn't needed for the first view: each player's latest RR changes, then who
     // queued together when presences don't say (from players' latest matches), then each
@@ -284,6 +407,7 @@ public partial class MatchViewModel : ObservableObject
             _statsMatchId = LiveMatch.Matchid;
             _latestMatches.Clear();
             _shownStats.Clear();
+            _playedBefore.Clear();
         }
         foreach (var player in players)
         {
@@ -324,6 +448,9 @@ public partial class MatchViewModel : ObservableObject
         }
 
         await LoadRecentStatsAsync(players).ConfigureAwait(false);
+        await UpdatePlayedBeforeAsync(players).ConfigureAwait(false);
+        if (RateLimit.Active && players.Any(p => p.RecentStats is not { Complete: true }))
+            RetryWhenLimitEnds();
     }
 
     // In a match Riot sends no level for players who hide theirs; their latest match has it.
@@ -350,13 +477,17 @@ public partial class MatchViewModel : ObservableObject
         {
             var queue = _queueId;
             var matchId = _statsMatchId;
+            var yourParty = YourParty(players);
             // Players can be in the list twice over: a refresh may have come in while an
             // earlier load was running, which loaded some of them meanwhile.
             var missing = new List<Player>();
             foreach (var player in players)
             {
                 if (_shownStats.TryGetValue(player.PlayerUiData.Puuid, out var shown))
+                {
                     player.RecentStats = shown;
+                    player.SmurfHint = SmurfHintFor(player, shown, yourParty);
+                }
                 else
                 {
                     player.RecentStats = Titled(RecentStatsData.Loading);
@@ -378,6 +509,7 @@ public partial class MatchViewModel : ObservableObject
                             if (rr is not null && match.MatchId is not null && rr.TryGetValue(match.MatchId, out var change))
                                 match.Rr = change > 0 ? $"+{change}" : change.ToString(CultureInfo.InvariantCulture);
                         player.RecentStats = Titled(stats);
+                        player.SmurfHint = SmurfHintFor(player, stats, yourParty);
                         if (stats.Complete)
                             _shownStats[player.PlayerUiData.Puuid] = stats;
                     })

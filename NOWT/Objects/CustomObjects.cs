@@ -241,6 +241,32 @@ public partial class RankData
 
     [ObservableProperty]
     private string[] _rankNames;
+
+    // The rest is set before the player's card is shown.
+
+    // The tiers RankImages shows: the current act's, then the three before it; 0 is unranked.
+    public int[] Tiers { get; set; } = new int[4];
+
+    // The highest rank they have won a game at, in any act; 0 if none.
+    public int PeakTier { get; set; }
+    public Uri PeakImage { get; set; }
+    public string PeakName { get; set; }
+
+    // Ranked wins and games in the current act.
+    public int ActWins { get; set; }
+    public int ActGames { get; set; }
+
+    public int? WinRatePercent =>
+        ActGames > 0 ? (int)Math.Round(100.0 * ActWins / ActGames) : null;
+
+    public string WinRate => WinRatePercent is { } percent ? $"{percent}%" : null;
+
+    public string PeakTooltip => PeakName is null ? null : $"Peak rank: {PeakName}";
+
+    public string WinRateTooltip =>
+        ActGames > 0
+            ? $"Ranked this act: {ActWins} {(ActWins == 1 ? "win" : "wins")} in {ActGames} {(ActGames == 1 ? "game" : "games")}"
+            : null;
 }
 
 [INotifyPropertyChanged]
@@ -351,10 +377,23 @@ public partial class Player
     // The player's latest finished match: tells who queued together when presences don't, and
     // their level when they hide it in game.
     public LatestMatchInfo LatestMatch { get; set; }
+
+    // Set when they were in one of your recent matches: what happened, and green if they were
+    // on your team, red if against you. Shown as a badge on their portrait.
+    [ObservableProperty]
+    private PlayedBeforeInfo _playedBefore;
+
+    // Why they might be smurfing, when enough signs add up; null otherwise. A guess, shown as a
+    // badge on their portrait.
+    [ObservableProperty]
+    private string _smurfHint;
 }
 
 // MatchId is null when the player has no matches. Level is their account level in that match.
 public sealed record LatestMatchInfo(string MatchId, Guid PartyId, DateTimeOffset Start, int Level);
+
+// e.g. "Played against you 2 matches ago (Jett 14/3/1) · you won", with its badge colour.
+public sealed record PlayedBeforeInfo(string Text, string Colour);
 
 // One of a player's recent matches, as their card shows it.
 public class RecentMatch
@@ -379,7 +418,12 @@ public class RecentStatsData
     public string Headshots { get; init; } = "-";
     public string Record { get; init; } = "";
 
-    // "Loading…", "No matches in this mode" or "Couldn't load matches"; empty once loaded.
+    // The same as numbers, for the smurf hint; null when there's nothing to go on.
+    public double? KdValue { get; init; }
+    public int? HeadshotPercent { get; init; }
+
+    // "Loading…", "No matches in this mode", "Couldn't load matches" or, while Riot limits
+    // requests, a note saying so; empty once loaded.
     public string Status { get; init; } = "";
 
     // Shown above them, e.g. "LAST 5 RANKED". Set before it is shown.
@@ -390,6 +434,9 @@ public class RecentStatsData
 
     public static RecentStatsData Loading => new() { Status = "Loading…" };
     public static RecentStatsData Failed => new() { Status = "Couldn't load matches" };
+
+    public static RecentStatsData Limited =>
+        new() { Status = "Riot is limiting requests: loading again soon" };
 }
 
 [INotifyPropertyChanged]

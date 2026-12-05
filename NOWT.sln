@@ -3,9 +3,11 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NOTW", "NOWT\NOWT.csproj", "{AF25112C-91B9-4735-AE9B-C7CE963A30A4}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "NOWT", "NOWT\NOWT.csproj", "{AF25112C-91B9-4735-AE9B-C7CE963A30A4}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{13E3F6B6-D516-4741-9317-407D36E7B34F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NOWT.Checks", "NOWT.Checks\NOWT.Checks.csproj", "{DAC4A48A-99CD-4421-A79F-1580787F3DEB}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -29,17 +31,18 @@ Global
 		{AF25112C-91B9-4735-AE9B-C7CE963A30A4}.Release|x64.Build.0 = Release|Any CPU
 		{AF25112C-91B9-4735-AE9B-C7CE963A30A4}.Release|x86.ActiveCfg = Release|Any CPU
 		{AF25112C-91B9-4735-AE9B-C7CE963A30A4}.Release|x86.Build.0 = Release|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Debug|x64.Build.0 = Debug|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Debug|x86.Build.0 = Debug|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Release|Any CPU.Build.0 = Release|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Release|x64.ActiveCfg = Release|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Release|x86.ActiveCfg = Release|Any CPU
-		{A72C8C52-4BA8-4FBD-959A-4057ED65E529}.Release|x86.Build.0 = Release|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Debug|x64.Build.0 = Debug|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Debug|x86.Build.0 = Debug|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Release|x64.ActiveCfg = Release|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Release|x64.Build.0 = Release|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Release|x86.ActiveCfg = Release|Any CPU
+		{DAC4A48A-99CD-4421-A79F-1580787F3DEB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

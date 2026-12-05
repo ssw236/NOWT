@@ -26,6 +26,9 @@ public partial class Settings : UserControl
         InitializeComponent();
     }
 
+    // The notification and tray toggles: saved as soon as they change.
+    private void SaveSettings(object sender, RoutedEventArgs e) => NOWT.Properties.Settings.Default.Save();
+
     private async Task CheckAuthAsync()
     {
         AuthStatusBox.Text = Properties.Resources.Refreshing;

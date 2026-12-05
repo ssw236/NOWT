@@ -257,6 +257,7 @@ public static class Login
         }
 
         var response = await client.ExecuteAsync(request, method).ConfigureAwait(false);
+        RateLimit.Note(response);
         if (!response.IsSuccessful && displayError)
         {
             Constants.Log.Error("Request to {url} Failed: {e}", url, response.ErrorException);
