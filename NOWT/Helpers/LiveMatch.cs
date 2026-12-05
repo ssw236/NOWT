@@ -68,14 +68,19 @@ public class LiveMatch
     public static string LevelText(int level) =>
         level > 0 ? level.ToString(CultureInfo.InvariantCulture) : "-";
 
+    // Modes with attackers and defenders, by a name in their game mode path: Standard (ranked,
+    // unrated, Premier) and Spike Rush have "Bomb", Swiftplay "SwiftPlay", Replication
+    // "OneForAll" and All Random One Site "AROS".
+    private static readonly string[] ModesWithSides = { "Bomb", "SwiftPlay", "OneForAll", "AROS" };
+
     // Which side your team starts on. In modes with a spike, Red attacks first and Blue defends.
     // Returns "" for modes without sides (Deathmatch, Team Deathmatch, Escalation, Snowball Fight).
     public static string StartingSide(string teamId, string mode, string queueId)
     {
         var spikeMode =
             string.IsNullOrEmpty(mode)
-            || mode.Contains("Bomb", StringComparison.OrdinalIgnoreCase)
-            || mode.Contains("OneForAll", StringComparison.OrdinalIgnoreCase);
+            || queueId == "swiftplay"
+            || ModesWithSides.Any(name => mode.Contains(name, StringComparison.OrdinalIgnoreCase));
         if (!spikeMode || queueId is "deathmatch" or "hurm" or "ggteam" or "snowball")
             return "";
         return teamId switch
