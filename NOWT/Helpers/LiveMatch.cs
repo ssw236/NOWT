@@ -360,7 +360,7 @@ public class LiveMatch
         string gamePod = matchIdInfo.GamePodId;
         MatchInfo.ServerPod = gamePod;
         MatchInfo.Server = GamePods.DisplayName(gamePod);
-        var pingTask = GetServerPingAsync(gamePod);
+        var pingTask = GetPartyAndServerPingAsync(gamePod);
 
         if (Stage == "pre")
         {
@@ -382,24 +382,26 @@ public class LiveMatch
             MatchInfo.Server += $" ({ping}ms)";
     }
 
-    // Your ping to the match's server. The Riot client measures its ping to each server and
-    // shares the results with your party, so it's read from your entry in the party. If the
-    // exact server isn't listed, the lowest ping to a server in the same location is used.
-    private async Task<long?> GetServerPingAsync(string gamePod)
+    // Loads your party (kept for MarkYourParty) and returns your ping to the match's server.
+    // The Riot client measures its ping to each server and shares the results with your party,
+    // so it's read from your entry in the party. If the exact server isn't listed, the lowest
+    // ping to a server in the same location is used.
+    private async Task<long?> GetPartyAndServerPingAsync(string gamePod)
     {
-        if (string.IsNullOrEmpty(gamePod))
-            return null;
         try
         {
             if (!await CheckAndSetPartyIdAsync().ConfigureAwait(false))
                 return null;
             var party = await GetPartyDetailsAsync().ConfigureAwait(false);
+            _yourParty = party;
+            if (string.IsNullOrEmpty(gamePod))
+                return null;
             var pings = party?.Members?.FirstOrDefault(m => m.Subject == Constants.Ppuuid)?.Pings;
             return PingFor(gamePod, pings);
         }
         catch (Exception e)
         {
-            Constants.Log.Error("GetServerPingAsync failed: {e}", e);
+            Constants.Log.Error("GetPartyAndServerPingAsync failed: {e}", e);
             return null;
         }
     }
@@ -421,48 +423,56 @@ public class LiveMatch
         return sameLocation.Count > 0 ? sameLocation.Min() : null;
     }
 
-    private void AddPlayerParties(List<Player> playerList)
+    private static readonly string[] PartyColours =
     {
-        var playerPartyColors = new List<string>
-        {
-            "Red",
-            "#32e2b2",
-            "DarkOrange",
-            "White",
-            "DeepSkyBlue",
-            "MediumPurple",
-            "SaddleBrown"
-        };
-        List<string> newArray = new();
-        newArray.AddRange(Enumerable.Repeat("Transparent", playerList.Count));
+        "Red",
+        "#32e2b2",
+        "DarkOrange",
+        "White",
+        "DeepSkyBlue",
+        "MediumPurple",
+        "SaddleBrown"
+    };
 
-        for (var i = 0; i < playerList.Count; i++)
-        {
-            if (playerList[i].PlayerUiData is null)
-                continue;
+    // Gives each party of two or more players its own colour. Players whose details failed to
+    // load are skipped rather than stopping the colouring for everyone.
+    public static void AddPlayerParties(IEnumerable<Player> players)
+    {
+        var withUi = players.Where(p => p?.PlayerUiData is not null).ToList();
+        var parties = withUi
+            .Where(p => p.PlayerUiData.PartyUuid != Guid.Empty)
+            .GroupBy(p => p.PlayerUiData.PartyUuid)
+            .Where(g => g.Count() > 1)
+            .ToList();
+        var colours = new Dictionary<Guid, string>();
+        for (var i = 0; i < parties.Count; i++)
+            colours[parties[i].Key] = PartyColours[i % PartyColours.Length];
+        foreach (var player in withUi)
+            player.PlayerUiData.PartyColour = colours.TryGetValue(
+                player.PlayerUiData.PartyUuid,
+                out var colour
+            )
+                ? colour
+                : "Transparent";
+    }
 
-            var colourused = false;
-            var id = playerList[i].PlayerUiData.PartyUuid;
-            for (var j = i; j < playerList.Count; j++)
-            {
-                if (
-                    newArray[i] != "Transparent"
-                    || playerList[i] == playerList[j]
-                    || playerList[j].PlayerUiData?.PartyUuid != id
-                    || id == Guid.Empty
-                )
-                    continue;
-                newArray[j] = playerPartyColors[0];
-                colourused = true;
-            }
+    // Your own party, from the party service: it lists every member even when their presence
+    // is missing (for example a party member who isn't on your friends list).
+    private PartyResponse _yourParty;
 
-            if (!colourused)
-                continue;
-            newArray[i] = playerPartyColors[0];
-            playerPartyColors.RemoveAt(0);
-        }
-        for (var i = 0; i < playerList.Count; i++)
-            playerList[i].PlayerUiData.PartyColour = newArray[i];
+    private void MarkYourParty(List<Player> playerList)
+    {
+        var members = _yourParty?.Members?.Select(m => m.Subject).ToHashSet() ?? new();
+        if (members.Count < 2)
+            return;
+        var you = playerList.FirstOrDefault(p => p.PlayerUiData?.Puuid == Constants.Ppuuid);
+        var partyId =
+            you?.PlayerUiData.PartyUuid is { } id && id != Guid.Empty ? id : Partyid;
+        if (partyId == Guid.Empty)
+            return;
+        foreach (var player in playerList)
+            if (player.PlayerUiData is not null && members.Contains(player.PlayerUiData.Puuid))
+                player.PlayerUiData.PartyUuid = partyId;
     }
 
     public async Task<List<Player>> LiveMatchOutputAsync(UpdateProgress updateProgress)
@@ -480,6 +490,7 @@ public class LiveMatch
 
         try
         {
+            MarkYourParty(playerList);
             AddPlayerParties(playerList);
             updateProgress(100);
         }
@@ -1268,7 +1279,13 @@ public class LiveMatch
 
         try
         {
-            var friend = presences.Presences.First(friend => friend.Puuid == puuid);
+            // A player can have several presences (Riot Client, League, VALORANT). Only the
+            // VALORANT one holds their party; the others don't decode as one.
+            var friend = presences?.Presences?.FirstOrDefault(
+                p => p.Puuid == puuid && p.Product == "valorant"
+            );
+            if (friend is null || string.IsNullOrEmpty(friend.Private))
+                return playerUiData;
             var json = Encoding.UTF8.GetString(Convert.FromBase64String(friend.Private));
             var content = JsonSerializer.Deserialize<PresencesPrivate>(json);
             if (content == null)
