@@ -6,8 +6,9 @@ using RestSharp;
 
 namespace NOWT.Helpers;
 
-// Whether Riot has said NOWT is making too many requests (HTTP 429), and until when. Match
-// history requests stop until then, the match view says so, and what's missing loads after.
+// Whether Riot has said NOWT is making too many requests (HTTP 429), and until when. Requests
+// to its player data servers stop until then, the match view says so, and what's missing loads
+// after.
 public static class RateLimit
 {
     private static long _untilTicks;
@@ -18,6 +19,21 @@ public static class RateLimit
 
     public static int SecondsLeft =>
         Active ? (int)Math.Ceiling((Until - DateTime.UtcNow).TotalSeconds) : 0;
+
+    // While it lasts, no requests go to Riot's player data servers (ranks, RR, match history):
+    // asking anyway gets refused, and can keep Riot limiting NOWT for longer.
+    public static bool Holds(string url) =>
+        Active && url.StartsWith("https://pd.", StringComparison.OrdinalIgnoreCase);
+
+    // What a held request gets instead of Riot's answer: the same refusal, without asking.
+    public static RestResponse Held(RestRequest request) =>
+        new(request)
+        {
+            StatusCode = HttpStatusCode.TooManyRequests,
+            ResponseStatus = ResponseStatus.Completed,
+            IsSuccessStatusCode = false,
+            ErrorMessage = "Not sent: Riot is limiting requests"
+        };
 
     // Takes note of a response: if Riot is limiting requests, waits as long as it asks
     // (Retry-After, at most 5 minutes) or a minute. Returns whether it was limiting them.

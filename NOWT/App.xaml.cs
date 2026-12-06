@@ -62,8 +62,6 @@ public partial class App : Application
         base.OnStartup(e);
 
         var version = Assembly.GetExecutingAssembly().GetName().Version.ToString();
-        var update_url =
-            "https://raw.githubusercontent.com/ssw236/NOWT/main/NOWT/VersionInfo.xml";
 
         Constants.LocalAppDataPath =
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\NOWT";
@@ -79,6 +77,16 @@ public partial class App : Application
             )
             .CreateLogger();
         Constants.Log.Information("Application Start. Version: {Version}", version);
+
+        // Opening NOWT while it's already running (say, hidden in the tray) shows that copy.
+        if (!SingleInstance.Claim())
+        {
+            Constants.Log.Information("NOWT is already running; showed that copy instead");
+            _secondCopy = true;
+            Shutdown();
+            return;
+        }
+        SingleInstance.CloseOlderCopies();
 
         StartUpdate();
 
@@ -96,21 +104,42 @@ public partial class App : Application
         );
 
         AutoUpdater.ShowSkipButton = false;
+        // NOWT installs for your user only, so the installer needs no administrator rights. Run
+        // as administrator, it would also start the updated NOWT as administrator.
+        AutoUpdater.RunUpdateAsAdmin = false;
         AutoUpdater.InstalledVersion = new Version(System.Windows.Forms.Application.ProductVersion);
-        AutoUpdater.Start(update_url);
+        AutoUpdater.Start(UpdateUrl);
 
         MainWindow = new MainWindow();
         MainWindow.Show();
         Tray.Start();
+        // Opening NOWT again brings this copy up, and checks for an update, since a copy kept
+        // in the tray may not be restarted for a long time.
+        SingleInstance.Listen(() =>
+        {
+            Tray.ShowWindow();
+            AutoUpdater.Start(UpdateUrl);
+        });
         // Signing out or shutting down Windows really closes NOWT instead of hiding it.
         SessionEnding += (_, _) => Tray.MarkExiting();
     }
 
+    private const string UpdateUrl = "https://raw.githubusercontent.com/ssw236/NOWT/main/NOWT/VersionInfo.xml";
+
+    // A second copy only shows the running one and exits: it saves nothing, so it can't
+    // overwrite the running copy's settings or window position.
+    private bool _secondCopy;
+
     private void Application_Exit(object sender, ExitEventArgs e)
     {
-        Tray.Stop();
         Constants.Log.Information("Application Stop");
-        Settings.Default.Save();
-        WindowPlace.Save();
+        if (!_secondCopy)
+        {
+            Tray.Stop();
+            Settings.Default.Save();
+            WindowPlace.Save();
+        }
+        // Writes out what's still queued for the log before NOWT exits.
+        (Constants.Log as IDisposable)?.Dispose();
     }
 }

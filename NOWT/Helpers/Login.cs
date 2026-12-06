@@ -256,6 +256,11 @@ public static class Login
             AddAuthToRequest(request);
         }
 
+        // While Riot is limiting requests, ranks and RR aren't asked for either; they load on
+        // the first refresh after it stops.
+        if (RateLimit.Holds(url))
+            return RateLimit.Held(request);
+
         var response = await client.ExecuteAsync(request, method).ConfigureAwait(false);
         RateLimit.Note(response);
         if (!response.IsSuccessful && displayError)

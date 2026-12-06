@@ -10,8 +10,9 @@ namespace NOWT.Checks;
 
 // Checks NOWT before each release, with no Riot connection: which side your team starts on,
 // the peak rank, win rate, smurf hint and team averages, and the match view's layout at three
-// window sizes. Exits with 1 if any check fails, which stops the release. The renders go to
-// the folder given as the first argument (checks-output if none), for a look by eye.
+// window sizes, and that requests wait out a Riot rate limit. Exits with 1 if any check fails,
+// which stops the release. The renders go to the folder given as the first argument
+// (checks-output if none), for a look by eye.
 public static class Program
 {
     private static int _failures;
@@ -37,6 +38,8 @@ public static class Program
         {
             Check("the match view renders", false, e.ToString());
         }
+        Section("Riot rate limit");
+        RateLimitPause();
 
         Console.WriteLine();
         Console.WriteLine(_failures == 0 ? "ALL PASSED" : $"{_failures} FAILED");
@@ -152,5 +155,32 @@ public static class Program
 
         Check("ranked matches are titled RANKED", MatchViewModel.ModeLabel("competitive", "Competitive") == "RANKED");
         Check("other modes use their name", MatchViewModel.ModeLabel("swiftplay", "Swiftplay") == "SWIFTPLAY");
+    }
+
+    private static void RateLimitPause()
+    {
+        var mmr = "https://pd.na.a.pvp.net/mmr/v1/players/00000000-0000-0000-0000-000000000000";
+        Check("nothing is held before Riot limits requests", !RateLimit.Holds(mmr));
+        var limited = new RestSharp.RestResponse(new RestSharp.RestRequest())
+        {
+            StatusCode = System.Net.HttpStatusCode.TooManyRequests
+        };
+        Check("Riot's refusal is noted", RateLimit.Note(limited));
+        Check("rank and RR requests wait out the pause", RateLimit.Holds(mmr));
+        Check(
+            "match history requests wait out the pause",
+            RateLimit.Holds("https://pd.na.a.pvp.net/match-history/v1/history/x")
+        );
+        Check(
+            "match and agent select lookups keep going",
+            !RateLimit.Holds("https://glz-na-1.na.a.pvp.net/core-game/v1/players/x")
+                && !RateLimit.Holds("https://127.0.0.1:1234/chat/v4/presences")
+        );
+        var held = RateLimit.Held(new RestSharp.RestRequest());
+        Check(
+            "a held request reads as Riot's refusal",
+            !held.IsSuccessful && held.StatusCode == System.Net.HttpStatusCode.TooManyRequests
+        );
+        Check("the pause lasts a minute when Riot doesn't say", RateLimit.SecondsLeft is > 55 and <= 60, $"{RateLimit.SecondsLeft}s");
     }
 }
