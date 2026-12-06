@@ -135,6 +135,21 @@ public static class Program
         Check("an established account gets no hint", Hint(200, 19, 19, 1.8, 35) is null);
         Check("a hidden level gets no hint", Hint(0, 19, 19, 1.8, 35) is null);
 
+        Check("no badges, no badge banner", PlayerHints.Legend(new[] { new Player(), new Player() }) is null);
+        var legend = PlayerHints.Legend(
+            new[]
+            {
+                new Player { PlayedBefore = new PlayedBeforeInfo("Played against you", PlayedBeforeSide.AgainstYou) },
+                new Player { SmurfHint = "Possible smurf (a guess)" },
+                new Player()
+            }
+        );
+        Check(
+            "the badge banner lists only the badges in the match",
+            legend == new BadgeLegend(WithYou: false, AgainstYou: true, SideUnknown: false, Smurf: true),
+            legend?.ToString() ?? "no banner"
+        );
+
         Check("ranked matches are titled RANKED", MatchViewModel.ModeLabel("competitive", "Competitive") == "RANKED");
         Check("other modes use their name", MatchViewModel.ModeLabel("swiftplay", "Swiftplay") == "SWIFTPLAY");
     }

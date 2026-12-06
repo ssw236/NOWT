@@ -39,12 +39,16 @@ public partial class MatchViewModel : ObservableObject
     [ObservableProperty]
     private List<Player> _rightPlayerList;
 
-    // Each team's average current rank, shown in the top bar; null when not known.
+    // Each team's average current rank, shown above its cards; null when not known.
     [ObservableProperty]
     private TeamAverage _leftAverage;
 
     [ObservableProperty]
     private TeamAverage _rightAverage;
+
+    // Which badges players have in this match, for the banner that explains them; null when none.
+    [ObservableProperty]
+    private BadgeLegend _badgeLegend;
 
     // While Riot is limiting requests, says so and when NOWT tries again; null otherwise.
     [ObservableProperty]
@@ -162,6 +166,7 @@ public partial class MatchViewModel : ObservableObject
                     RightPlayerList = new List<Player>();
                     LeftAverage = null;
                     RightAverage = null;
+                    BadgeLegend = null;
                     Match = new MatchDetails();
                     Overlay = new LoadingOverlay
                     {
@@ -408,6 +413,7 @@ public partial class MatchViewModel : ObservableObject
             _latestMatches.Clear();
             _shownStats.Clear();
             _playedBefore.Clear();
+            BadgeLegend = null;
         }
         foreach (var player in players)
         {
@@ -449,6 +455,8 @@ public partial class MatchViewModel : ObservableObject
 
         await LoadRecentStatsAsync(players).ConfigureAwait(false);
         await UpdatePlayedBeforeAsync(players).ConfigureAwait(false);
+        if (LiveMatch.Matchid == _statsMatchId)
+            BadgeLegend = PlayerHints.Legend(players);
         if (RateLimit.Active && players.Any(p => p.RecentStats is not { Complete: true }))
             RetryWhenLimitEnds();
     }

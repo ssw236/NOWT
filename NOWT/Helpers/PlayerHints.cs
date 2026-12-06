@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using NOWT.Objects;
 
 namespace NOWT.Helpers;
 
 // Hints worked out from what the cards already show, with no requests of their own: a possible
-// smurf, and a team's average rank. Kept apart from the views so the checks can test them.
+// smurf, a team's average rank, and which badges to explain. Kept apart from the views so the
+// checks can test them.
 public static class PlayerHints
 {
     // Accounts up to this level count as new.
@@ -68,9 +70,30 @@ public static class PlayerHints
         return new TeamAverage(tier, TitleCase(LiveMatch.RankName(tier)), LiveMatch.RankImage(tier), tooltip);
     }
 
+    // Which badges show in this match, for the banner above the cards that explains them;
+    // null when no player has one.
+    public static BadgeLegend Legend(IEnumerable<Player> players)
+    {
+        var all = players.Where(p => p is not null).ToList();
+        bool Met(PlayedBeforeSide side) => all.Any(p => p.PlayedBefore?.Side == side);
+        var legend = new BadgeLegend(
+            Met(PlayedBeforeSide.WithYou),
+            Met(PlayedBeforeSide.AgainstYou),
+            Met(PlayedBeforeSide.Unknown),
+            all.Any(p => p.SmurfHint is not null)
+        );
+        return legend.Any ? legend : null;
+    }
+
     // "DIAMOND 2" → "Diamond 2".
     public static string TitleCase(string rank) =>
         CultureInfo.InvariantCulture.TextInfo.ToTitleCase((rank ?? "").ToLowerInvariant());
 }
 
 public sealed record TeamAverage(int Tier, string Name, Uri Image, string Tooltip);
+
+// Which of the badges on players' portraits show in this match.
+public sealed record BadgeLegend(bool WithYou, bool AgainstYou, bool SideUnknown, bool Smurf)
+{
+    public bool Any => WithYou || AgainstYou || SideUnknown || Smurf;
+}

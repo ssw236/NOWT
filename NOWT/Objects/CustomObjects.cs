@@ -392,8 +392,25 @@ public partial class Player
 // MatchId is null when the player has no matches. Level is their account level in that match.
 public sealed record LatestMatchInfo(string MatchId, Guid PartyId, DateTimeOffset Start, int Level);
 
-// e.g. "Played against you 2 matches ago (Jett 14/3/1) · you won", with its badge colour.
-public sealed record PlayedBeforeInfo(string Text, string Colour);
+// e.g. "Played against you 2 matches ago (Jett 14/3/1) · you won", and which side they were on:
+// the badge is green if with you, red if against you, blue if the match details are not loaded.
+public sealed record PlayedBeforeInfo(string Text, PlayedBeforeSide Side)
+{
+    public string Colour =>
+        Side switch
+        {
+            PlayedBeforeSide.WithYou => "#32e2b2",
+            PlayedBeforeSide.AgainstYou => "#ff4654",
+            _ => "#007EF9"
+        };
+}
+
+public enum PlayedBeforeSide
+{
+    Unknown,
+    WithYou,
+    AgainstYou
+}
 
 // One of a player's recent matches, as their card shows it.
 public class RecentMatch

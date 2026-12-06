@@ -211,6 +211,37 @@ public static class Layout
         Header("left", "LeftAverageHeader", true);
         Header("right", "RightAverageHeader", variant != Variant.AgentSelect);
 
+        // The banner explaining the badges sits between the averages, above the cards, and lists
+        // only the badges in this match.
+        var banner = (FrameworkElement)view.FindName("BadgeBanner");
+        var content = banner is null ? null : Descendants(banner).OfType<Viewbox>().FirstOrDefault()?.Child as FrameworkElement;
+        if (content is null)
+            Program.Check($"{name}: the badge banner shows", false, "not found");
+        else
+        {
+            var b = Bounds(content);
+            var scale = content.ActualHeight > 0 ? b.Height / content.ActualHeight : 0;
+            var clear =
+                new[] { "LeftAverageHeader", "RightAverageHeader" }
+                    .Select(n => (FrameworkElement)view.FindName(n))
+                    .Where(h => h is { ActualWidth: > 0 })
+                    .All(h => !Bounds(h).IntersectsWith(b))
+                && cards.All(c => Bounds(c).Top >= b.Bottom - Slack);
+            Program.Check(
+                $"{name}: the badge banner shows between the averages, readable",
+                b.Width > 0 && scale >= 0.75 && clear,
+                $"shown at {scale:P0}{(clear ? "" : ", runs into an average or the cards")}"
+            );
+            var labels = Descendants(content).OfType<TextBlock>().Where(t => t.ActualWidth > 0).Select(t => t.Text).ToList();
+            var expected = new[] { "On your team before", "Against you before", "Possible smurf (a guess)", "Hover a badge for details" }
+                .Where(l => variant != Variant.AgentSelect || l != "Against you before");
+            Program.Check(
+                $"{name}: the badge banner lists only this match's badges",
+                labels.SequenceEqual(expected),
+                string.Join(", ", labels)
+            );
+        }
+
         // The side, mode and server shrink to fit rather than being cut off.
         var modeAndServer = (Viewbox)view.FindName("ModeAndServer");
         var group = (FrameworkElement)modeAndServer?.Child;
@@ -357,8 +388,8 @@ public static class Layout
                     RecentStats = stats,
                     PlayedBefore = i switch
                     {
-                        3 => new PlayedBeforeInfo("On your team in your last match (Agent 4 9/12/4) · you lost", "#32e2b2"),
-                        6 => new PlayedBeforeInfo("Played against you 2 matches ago (Agent 7 14/3/1) · you won", "#ff4654"),
+                        3 => new PlayedBeforeInfo("On your team in your last match (Agent 4 9/12/4) · you lost", PlayedBeforeSide.WithYou),
+                        6 => new PlayedBeforeInfo("Played against you 2 matches ago (Agent 7 14/3/1) · you won", PlayedBeforeSide.AgainstYou),
                         _ => null
                     },
                     SmurfHint = i is 1 or 6
@@ -376,6 +407,7 @@ public static class Layout
             RightPlayerList = right,
             LeftAverage = PlayerHints.AverageRank(left.Select(p => p.RankData.Tiers[0])),
             RightAverage = PlayerHints.AverageRank(right.Select(p => p.RankData.Tiers[0])),
+            BadgeLegend = PlayerHints.Legend(left.Concat(right)),
             Match = new MatchDetails
             {
                 GameMode = variant switch

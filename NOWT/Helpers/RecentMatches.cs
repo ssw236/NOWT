@@ -574,7 +574,7 @@ public static class RecentMatches
             || !summary.Players.TryGetValue(me, out var you)
             || !summary.Players.TryGetValue(other, out var them)
         )
-            return new PlayedBeforeInfo($"In one of your recent matches, {when}{more}", "#007EF9");
+            return new PlayedBeforeInfo($"In one of your recent matches, {when}{more}", PlayedBeforeSide.Unknown);
 
         LoadNames();
         var agent = _agents.TryGetValue(them.Agent, out var name) ? name + " " : "";
@@ -586,8 +586,8 @@ public static class RecentMatches
             : summary.Teams.Values.Any(t => t.Won) ? " · you lost"
             : " · draw";
         return you.TeamId is not null && you.TeamId == them.TeamId
-            ? new PlayedBeforeInfo($"On your team {when} ({line}){outcome}{more}", "#32e2b2")
-            : new PlayedBeforeInfo($"Played against you {when} ({line}){outcome}{more}", "#ff4654");
+            ? new PlayedBeforeInfo($"On your team {when} ({line}){outcome}{more}", PlayedBeforeSide.WithYou)
+            : new PlayedBeforeInfo($"Played against you {when} ({line}){outcome}{more}", PlayedBeforeSide.AgainstYou);
     }
 
     // Presences only show the parties of some players (your friends, for example). Players
