@@ -6,11 +6,13 @@
 	xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 	xmlns:p="clr-namespace:NOWT.Properties"
 	xmlns:fa="http://schemas.fontawesome.com/icons/fonts"
+	xmlns:converters="clr-namespace:NOWT.Converters"
 	x:Name="Self"
 	d:DesignHeight="450"
 	d:DesignWidth="2000"
 	mc:Ignorable="d" d:DataContext="{d:DesignData PlayerControl}">
 	<UserControl.Resources>
+		<converters:FractionConverter x:Key="Fraction" />
 		<Style TargetType="Button">
 			<Setter Property="Template">
 				<Setter.Value>
@@ -74,8 +76,8 @@
 		<Grid Margin="15">
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="Auto" />
-				<ColumnDefinition Width="*" />
 				<ColumnDefinition Width="Auto" />
+				<ColumnDefinition Width="*" />
 				<ColumnDefinition Width="Auto" />
 				<ColumnDefinition Width="Auto" />
 			</Grid.ColumnDefinitions>
@@ -140,7 +142,10 @@
 				</Border>
 			</StackPanel>
 
-			<Viewbox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left">
+			<!-- Names and skins take at most about a fifth of the card, shrinking to fit, so the last 5
+			     matches have room. -->
+			<Viewbox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Left"
+			         MaxWidth="{Binding ActualWidth, ElementName=Self, Converter={StaticResource Fraction}, ConverterParameter=0.22}">
 				<TextBlock
 					Background="Transparent"
 					FontFamily="{StaticResource Nunito}"
@@ -153,6 +158,7 @@
 				Grid.Column="1"
 				Margin="0"
 				HorizontalAlignment="Left"
+				MaxWidth="{Binding ActualWidth, ElementName=Self, Converter={StaticResource Fraction}, ConverterParameter=0.22}"
 				VerticalAlignment="Center"
 				Stretch="Uniform">
 				<StackPanel Orientation="Horizontal">
@@ -208,6 +214,7 @@
 			<!-- 	VerticalAlignment="Bottom" -->
 			<!-- 	Stretch="Uniform"> -->
 			<Border Background="#4c5b6e" CornerRadius="10" Padding="7" Width="Auto"
+			        MaxWidth="{Binding ActualWidth, ElementName=Self, Converter={StaticResource Fraction}, ConverterParameter=0.22}"
 			        Grid.Row="2" HorizontalAlignment="Left" RenderTransformOrigin="0.5,0.5"
 			        Grid.Column="1" MouseLeftButtonUp="ButtonUpHandler">
 				<Border.RenderTransform>
@@ -226,8 +233,8 @@
 				</Border.Effect>
 				<Grid>
 					<Grid.ColumnDefinitions>
-						<ColumnDefinition Width="Auto" />
-						<ColumnDefinition Width="Auto" />
+						<ColumnDefinition Width="*" />
+						<ColumnDefinition Width="*" />
 					</Grid.ColumnDefinitions>
 					<Image Grid.Column="0"
 					       Margin="0,0,20,0" RenderOptions.BitmapScalingMode="HighQuality"
@@ -253,10 +260,10 @@
 
 			<!-- The player's last 5 matches in the mode being played, newest first: the agent and K/D/A
 			     of each, underlined green for a win and red for a loss (with the RR it gave, if ranked),
-			     then their totals. Scales with the card, up to a size that still leaves the name room
-			     on large windows. -->
-			<Viewbox Grid.Row="0" Grid.RowSpan="3" Grid.Column="2" Margin="12,0" Stretch="Uniform"
-			         MaxHeight="90" VerticalAlignment="Center">
+			     then their totals. Takes the room between the name and the rank, and nearly the card's
+			     full height, up to a size that stays tidy on large windows. -->
+			<Viewbox Grid.Row="0" Grid.RowSpan="3" Grid.Column="2" Margin="14,-9,4,-9" Stretch="Uniform"
+			         MaxHeight="130">
 				<Viewbox.Style>
 					<Style TargetType="Viewbox">
 						<Style.Triggers>

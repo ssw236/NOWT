@@ -54,6 +54,17 @@ public static class RecentMatches
         Dictionary<string, TeamLine> Teams
     );
 
+    // Shows each ranked match's RR gain or loss, from the player's RR history (which loads with
+    // their rank).
+    public static void AddRr(RecentStatsData stats, IReadOnlyDictionary<string, int> rrByMatch)
+    {
+        if (stats?.Matches is null || rrByMatch is null)
+            return;
+        foreach (var match in stats.Matches)
+            if (match.MatchId is not null && rrByMatch.TryGetValue(match.MatchId, out var change))
+                match.Rr = change > 0 ? $"+{change}" : change.ToString(CultureInfo.InvariantCulture);
+    }
+
     // A player's last 5 matches in the mode being played (ranked, unrated, swiftplay...);
     // custom games use any mode.
     public static async Task<RecentStatsData> GetAsync(Guid puuid, string queueId)

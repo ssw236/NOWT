@@ -92,7 +92,7 @@
 			</ItemsControl.ItemsPanel>
 			<ItemsControl.ItemTemplate>
 				<DataTemplate>
-					<c:PlayerControl MaxHeight="150"
+					<c:PlayerControl MaxHeight="140"
 					                 Margin="0 5"
 					                 PlayerCell="{Binding}" />
 				</DataTemplate>

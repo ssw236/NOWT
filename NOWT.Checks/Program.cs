@@ -9,8 +9,9 @@ using NOWT.ViewModels;
 namespace NOWT.Checks;
 
 // Checks NOWT before each release, with no Riot connection: which side your team starts on,
-// the peak rank, win rate, smurf hint and team averages, and the match view's layout at three
-// window sizes, and that requests wait out a Riot rate limit. Exits with 1 if any check fails,
+// the peak rank, win rate, smurf hint and team averages, whose names and tracker links show,
+// the match view's and lobby's layout at three window sizes, and that ranks and RR are asked
+// for once a match and wait out a Riot rate limit. Exits with 1 if any check fails,
 // which stops the release. The renders go to the folder given as the first argument
 // (checks-output if none), for a look by eye.
 public static class Program
@@ -29,6 +30,8 @@ public static class Program
         StartingSide();
         Section("Ranks and hints");
         RanksAndHints();
+        Section("Names and trackers");
+        NamesAndTrackers();
         Section("Match view layout");
         try
         {
@@ -39,6 +42,7 @@ public static class Program
             Check("the match view renders", false, e.ToString());
         }
         Section("Riot rate limit");
+        OncePerMatch();
         RateLimitPause();
 
         Console.WriteLine();
@@ -157,6 +161,59 @@ public static class Program
         Check("other modes use their name", MatchViewModel.ModeLabel("swiftplay", "Swiftplay") == "SWIFTPLAY");
     }
 
+    private static void NamesAndTrackers()
+    {
+        var link = LiveMatch.TrackerProfile("Player One#NA1")?.AbsoluteUri;
+        Check(
+            "every named player links to their tracker",
+            link == "https://tracker.gg/valorant/profile/riot/Player%20One%23NA1",
+            link ?? "no link"
+        );
+        Check(
+            "a name that didn't load gets no link",
+            LiveMatch.TrackerProfile(null) is null
+                && LiveMatch.TrackerProfile("") is null
+                && LiveMatch.TrackerProfile("#") is null
+        );
+
+        var you = Guid.NewGuid();
+        var yourParty = Guid.NewGuid();
+        Constants.Ppuuid = you;
+        Player Sample(Guid puuid, Guid party) =>
+            new() { PlayerUiData = new PlayerUIData { Puuid = puuid, PartyUuid = party } };
+        Check("your own name shows even if you hide it", LiveMatch.ShowsHiddenName(Sample(you, yourParty), yourParty));
+        Check(
+            "your party's names show even if they hide them",
+            LiveMatch.ShowsHiddenName(Sample(Guid.NewGuid(), yourParty), yourParty)
+        );
+        Check(
+            "anyone else who hides their name stays hidden",
+            !LiveMatch.ShowsHiddenName(Sample(Guid.NewGuid(), Guid.NewGuid()), yourParty)
+                && !LiveMatch.ShowsHiddenName(Sample(Guid.NewGuid(), Guid.Empty), Guid.Empty)
+        );
+    }
+
+    // Ranks and RR can't change during a match, so they're asked for once a match.
+    private static void OncePerMatch()
+    {
+        var rank = "https://pd.na.a.pvp.net/mmr/v1/players/" + Guid.NewGuid();
+        var other = "https://shared.na.a.pvp.net/content-service/v3/content";
+        var earlier = new RestSharp.RestResponse(new RestSharp.RestRequest());
+        Constants.UrlToBody[rank] = (DateTime.UtcNow - TimeSpan.FromMinutes(5), earlier);
+        Constants.UrlToBody[other] = (DateTime.UtcNow, earlier);
+        var again = Login
+            .DoCachedRequestAsync(RestSharp.Method.Get, rank, false, maxAge: Login.PlayerDataAge)
+            .GetAwaiter()
+            .GetResult();
+        Check("a rank loaded 5 minutes ago isn't asked for again in the same match", ReferenceEquals(again, earlier));
+        Login.ForgetPlayerData();
+        Check(
+            "ranks and RR are asked for again once the match ends",
+            !Constants.UrlToBody.ContainsKey(rank) && Constants.UrlToBody.ContainsKey(other)
+        );
+        Constants.UrlToBody.TryRemove(other, out _);
+    }
+
     private static void RateLimitPause()
     {
         var mmr = "https://pd.na.a.pvp.net/mmr/v1/players/00000000-0000-0000-0000-000000000000";
@@ -176,6 +233,10 @@ public static class Program
             !RateLimit.Holds("https://glz-na-1.na.a.pvp.net/core-game/v1/players/x")
                 && !RateLimit.Holds("https://127.0.0.1:1234/chat/v4/presences")
         );
+        Constants.Region = "na";
+        Constants.AccessToken = Constants.EntitlementToken = Constants.Version = "sample";
+        var history = LiveMatch.GetMatchHistoryAsync(Guid.NewGuid()).GetAwaiter().GetResult();
+        Check("RR history Riot refuses loads again once the pause ends", history.Refused);
         var held = RateLimit.Held(new RestSharp.RestRequest());
         Check(
             "a held request reads as Riot's refusal",

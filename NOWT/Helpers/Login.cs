@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -154,9 +155,16 @@ public static class Login
     {
         if (puuid == Guid.Empty)
             return null;
+        if (Names.TryGetValue(puuid, out var known) && DateTime.UtcNow - known.At < PlayerDataAge)
+            return known.Name;
         string[] names = await GetNameServiceGetUsernamesAsync(new Guid[1] { puuid });
-        return names[0];
+        var name = names[0];
+        if (!string.IsNullOrEmpty(name) && name != "#")
+            Names[puuid] = (DateTime.UtcNow, name);
+        return name;
     }
+
+    private static readonly ConcurrentDictionary<Guid, (DateTime At, string Name)> Names = new();
 
     private static async Task GetLatestVersionAsync()
     {
@@ -275,4 +283,18 @@ public static class Login
     }
 
     private static readonly TimeSpan DefaultCacheAge = TimeSpan.FromSeconds(30);
+
+    // Ranks, RR and names don't change during a match, so they're asked for once a match
+    // rather than on every refresh: Riot refuses RR history requests that come too often.
+    // ForgetPlayerData drops ranks and RR when a match ends, so they're asked for again.
+    public static readonly TimeSpan PlayerDataAge = TimeSpan.FromMinutes(30);
+
+    // In the lobby, your party's ranks and RR are asked for again every few minutes instead.
+    public static readonly TimeSpan PartyDataAge = TimeSpan.FromMinutes(5);
+
+    public static void ForgetPlayerData()
+    {
+        foreach (var url in Constants.UrlToBody.Keys.Where(u => u.Contains("/mmr/v1/players/")).ToList())
+            Constants.UrlToBody.TryRemove(url, out _);
+    }
 }

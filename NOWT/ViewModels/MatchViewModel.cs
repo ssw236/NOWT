@@ -269,6 +269,8 @@ public partial class MatchViewModel : ObservableObject
             else
             {
                 CountTimer?.Stop();
+                // The match is over: ranks and RR have changed since they were loaded.
+                Login.ForgetPlayerData();
                 GoHomeEvent?.Invoke();
             }
         }
@@ -397,7 +399,13 @@ public partial class MatchViewModel : ObservableObject
         {
             _retryScheduled = false;
         }
-        if (matchId == _statsMatchId && !_loading)
+        if (matchId != _statsMatchId || _loading)
+            return;
+        // A refused rank comes with the players, so they're all loaded again (what was loaded
+        // comes from memory); anything else loads with the stats.
+        if (CurrentPlayers().Any(p => p.RankData?.Refused == true))
+            await GetMatchInfoAsync().ConfigureAwait(false);
+        else
             UpdateStats();
     }
 
@@ -457,7 +465,15 @@ public partial class MatchViewModel : ObservableObject
         await UpdatePlayedBeforeAsync(players).ConfigureAwait(false);
         if (LiveMatch.Matchid == _statsMatchId)
             BadgeLegend = PlayerHints.Legend(players);
-        if (RateLimit.Active && players.Any(p => p.RecentStats is not { Complete: true }))
+        if (
+            RateLimit.Active
+            && players.Any(
+                p =>
+                    p.RecentStats is not { Complete: true }
+                    || p.RankData?.Refused == true
+                    || p.MatchHistoryData?.Refused == true
+            )
+        )
             RetryWhenLimitEnds();
     }
 
@@ -512,10 +528,7 @@ public partial class MatchViewModel : ObservableObject
                         if (matchId != _statsMatchId)
                             return;
                         // The RR changes loaded first; ranked matches show theirs.
-                        var rr = player.MatchHistoryData?.RrByMatch;
-                        foreach (var match in stats.Matches)
-                            if (rr is not null && match.MatchId is not null && rr.TryGetValue(match.MatchId, out var change))
-                                match.Rr = change > 0 ? $"+{change}" : change.ToString(CultureInfo.InvariantCulture);
+                        RecentMatches.AddRr(stats, player.MatchHistoryData?.RrByMatch);
                         player.RecentStats = Titled(stats);
                         player.SmurfHint = SmurfHintFor(player, stats, yourParty);
                         if (stats.Complete)

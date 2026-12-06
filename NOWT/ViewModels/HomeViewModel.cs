@@ -1,5 +1,8 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -238,13 +241,82 @@ public partial class HomeViewModel : ObservableObject
         {
             LiveMatch newLiveMatch = new();
             if (await newLiveMatch.CheckAndSetPartyIdAsync().ConfigureAwait(false))
-                PlayerList = await newLiveMatch.PartyOutputAsync().ConfigureAwait(false);
+            {
+                var players = await newLiveMatch.PartyOutputAsync().ConfigureAwait(false);
+                // Shown at once with what's loaded already, so the cards don't change size.
+                foreach (var player in players)
+                    ShowRankedStats(player);
+                PlayerList = players;
+                _ = LoadRankedStatsAsync(players);
+            }
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            // ignored
+            Constants.Log.Error("GetPartyPlayerInfoAsync failed: {e}", e);
         }
 
         GC.Collect();
     }
+
+    // Each party member's last 5 ranked matches, shown on their card as in a match. Kept for a
+    // while, since the party is looked up again every 45 seconds (a new lobby after each match
+    // loads them again).
+    private const string RankedTitle = "LAST 5 RANKED";
+    private static readonly TimeSpan RankedStatsAge = TimeSpan.FromMinutes(10);
+    private readonly ConcurrentDictionary<Guid, (DateTime At, RecentStatsData Stats)> _rankedStats = new();
+    private readonly SemaphoreSlim _rankedStatsLock = new(1, 1);
+
+    // Shows the player's matches if they're loaded (even if due to load again), or that they're
+    // loading. Returns whether they're to be loaded.
+    private bool ShowRankedStats(Player player)
+    {
+        if (_rankedStats.TryGetValue(Puuid(player), out var shown))
+        {
+            player.RecentStats = shown.Stats;
+            return DateTime.UtcNow - shown.At > RankedStatsAge;
+        }
+        var loading = RecentStatsData.Loading;
+        loading.Title = RankedTitle;
+        player.RecentStats = loading;
+        return true;
+    }
+
+    private async Task LoadRankedStatsAsync(List<Player> players)
+    {
+        // One load at a time: a refresh that comes in meanwhile waits, then shows what it loaded.
+        await _rankedStatsLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.WhenAll(
+                    players
+                        .Where(ShowRankedStats)
+                        .Select(async player =>
+                        {
+                            var puuid = Puuid(player);
+                            var stats = await RecentMatches
+                                .GetAsync(puuid, "competitive")
+                                .ConfigureAwait(false);
+                            RecentMatches.AddRr(stats, player.MatchHistoryData?.RrByMatch);
+                            stats.Title = RankedTitle;
+                            if (stats.Complete)
+                                _rankedStats[puuid] = (DateTime.UtcNow, stats);
+                            // If they couldn't be loaded again, the ones loaded before stay.
+                            else if (_rankedStats.ContainsKey(puuid))
+                                return;
+                            player.RecentStats = stats;
+                        })
+                )
+                .ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("LoadRankedStatsAsync failed: {e}", e);
+        }
+        finally
+        {
+            _rankedStatsLock.Release();
+        }
+    }
+
+    private static Guid Puuid(Player player) => player.PlayerUiData?.Puuid ?? Guid.Empty;
 }

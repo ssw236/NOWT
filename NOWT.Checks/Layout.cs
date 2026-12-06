@@ -17,9 +17,10 @@ using NOWT.ViewModels;
 
 namespace NOWT.Checks;
 
-// Renders the match view with sample players and checks its layout. In each card: the name,
-// last 5 matches, rank and previous ranks sit side by side without running into each other,
-// stay readable and fit in the card, and the badges and the last 5's title fit. Each team's
+// Renders the match view and the lobby with sample players and checks their layout. In each
+// card: the name, last 5 matches, rank and previous ranks sit side by side without running
+// into each other, stay readable and fit in the card, the last 5 use the room between the name
+// and the rank, and the badges and the last 5's title fit. Each team's
 // average rank shows above its own cards. In the top bar: the side shows, and the rate limit
 // notice stays clear of the mode and server.
 public static class Layout
@@ -41,6 +42,26 @@ public static class Layout
             Render(output, $"match-{width}x{height}", width, height, Variant.InMatch);
         Render(output, "agent-select-1200x650", 1200, 650, Variant.AgentSelect);
         Render(output, "long-mode-name-1200x650", 1200, 650, Variant.LongModeName);
+        foreach (var (width, height) in new[] { (1200, 650), (1536, 754), (1920, 1030) })
+            RenderLobby(output, $"lobby-{width}x{height}", width, height, 5);
+        RenderLobby(output, "lobby-two-1536x754", 1536, 754, 2);
+    }
+
+    // The lobby: your party's cards, each with their last 5 ranked matches as in a match.
+    private static void RenderLobby(string output, string name, int width, int height, int partySize)
+    {
+        var players = SamplePlayers("LAST 5 RANKED", showRr: true).Take(partySize).ToList();
+        foreach (var player in players)
+        {
+            player.PlayedBefore = null;
+            player.SmurfHint = null;
+            player.PlayerUiData.PartyColour = "Transparent";
+            player.PlayerUiData.BackgroundColour = "#252A40";
+        }
+        var view = new Views.Home { DataContext = new HomeViewModel { PlayerList = players } };
+        var host = LaidOut(view, width, height);
+        CheckCards(name, view, partySize);
+        Save(output, name, host, width, height);
     }
 
     // The styles and fonts the views use, from NOWT's App.xaml in the repository.
@@ -78,6 +99,14 @@ public static class Layout
     private static void Render(string output, string name, int width, int height, Variant variant)
     {
         var view = new Views.Match { DataContext = SampleMatch(variant) };
+        var host = LaidOut(view, width, height);
+        CheckCards(name, view, variant == Variant.AgentSelect ? 5 : 10);
+        CheckTopBar(name, view, variant);
+        Save(output, name, host, width, height);
+    }
+
+    private static Grid LaidOut(FrameworkElement view, int width, int height)
+    {
         var host = new Grid { Background = Brush("#2E3349"), Width = width, Height = height };
         host.Children.Add(view);
         host.Measure(new Size(width, height));
@@ -86,10 +115,11 @@ public static class Layout
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         view.Opacity = 1; // the view fades in when shown, which doesn't happen off screen
         host.UpdateLayout();
+        return host;
+    }
 
-        CheckCards(name, view, variant == Variant.AgentSelect ? 5 : 10);
-        CheckTopBar(name, view, variant);
-
+    private static void Save(string output, string name, Grid host, int width, int height)
+    {
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(host);
         var encoder = new PngBitmapEncoder();
@@ -145,13 +175,26 @@ public static class Layout
             var r = Bounds(rank);
             var s = Bounds(strip);
             var b = Bounds(badges);
+            // The name column also holds the player's name and skins, under the agent.
+            var nameRight = grid.Children
+                .OfType<FrameworkElement>()
+                .Where(c => Grid.GetColumn(c) == 1 && c.Visibility == Visibility.Visible && c.ActualWidth > 0)
+                .Select(c => Bounds(c).Right)
+                .DefaultIfEmpty(n.Right)
+                .Max();
 
             if (n.Height < 18)
                 problems.Add($"{who}: name only {n.Height:0}px tall");
-            if (l.Height < 45)
-                problems.Add($"{who}: last 5 matches only {l.Height:0}px tall");
-            if (n.Right > l.Left + Slack)
+            if (l.Height < Math.Max(45, 0.6 * card.ActualHeight))
+                problems.Add($"{who}: last 5 matches only {l.Height:0}px tall, in a {card.ActualHeight:0}px card");
+            if (nameRight > l.Left + Slack)
                 problems.Add($"{who}: name runs into the last 5 matches");
+            // The last 5 take the room between the name and the rank: they fill its width, or
+            // are as tall as they can be (nearly the card's height, or their largest size).
+            var room = r.Left - nameRight;
+            var tallest = Math.Min(card.ActualHeight - 12, 130);
+            if (l.Width < room - 40 && l.Height < tallest - 6)
+                problems.Add($"{who}: last 5 matches leave room unused ({l.Width:0} of {room:0}px wide, {l.Height:0}px tall)");
             if (l.Right > r.Left + Slack)
                 problems.Add($"{who}: last 5 matches run into the rank");
             if (r.Width < 30)
@@ -290,14 +333,48 @@ public static class Layout
 
     private static MatchViewModel SampleMatch(Variant variant)
     {
-        var root = Constants.LocalAppDataPath;
-        var gun = new Uri(Path.Combine(root, "gun.png"));
         var title = variant switch
         {
             Variant.AgentSelect => "LAST 5 SWIFTPLAY",
             Variant.LongModeName => "LAST 5 TEAM DEATHMATCH",
             _ => "LAST 5 RANKED"
         };
+        var players = SamplePlayers(title, showRr: variant == Variant.InMatch);
+
+        var left = players.Take(5).ToList();
+        var right = variant == Variant.AgentSelect ? new List<Player>() : players.Skip(5).ToList();
+        return new MatchViewModel
+        {
+            LeftPlayerList = left,
+            RightPlayerList = right,
+            LeftAverage = PlayerHints.AverageRank(left.Select(p => p.RankData.Tiers[0])),
+            RightAverage = PlayerHints.AverageRank(right.Select(p => p.RankData.Tiers[0])),
+            BadgeLegend = PlayerHints.Legend(left.Concat(right)),
+            Match = new MatchDetails
+            {
+                GameMode = variant switch
+                {
+                    Variant.AgentSelect => "Swiftplay",
+                    Variant.LongModeName => "Team Deathmatch",
+                    _ => "Competitive"
+                },
+                Map = "Haven",
+                Server = "Frankfurt (120ms)",
+                ServerPod = "sample",
+                Side = variant == Variant.AgentSelect ? "Defending" : ""
+            },
+            RefreshTime = "90s",
+            RateLimitNotice = variant == Variant.InMatch ? "Riot rate limit: retrying in 42s" : null
+        };
+    }
+
+    // Ten sample players. Named players link to their tracker, as in NOWT; the 3rd has a name
+    // longer than Riot allows and the 5th hides theirs. The 4th and 7th have played you before,
+    // the 2nd and 7th are possible smurfs, and the 10th's last 5 are still loading.
+    private static List<Player> SamplePlayers(string title, bool showRr)
+    {
+        var root = Constants.LocalAppDataPath;
+        var gun = new Uri(Path.Combine(root, "gun.png"));
         int[] tiers = { 14, 19, 0, 16, 22, 12, 21, 17, 9, 27 };
         int[] levels = { 120, 25, 301, 87, 456, 33, 210, 18, 64, 512 };
         string[] parties =
@@ -336,7 +413,7 @@ public static class Layout
                         Kda = $"{8 + (i * 7 + m * 5) % 19}/{6 + (i + m * 3) % 13}/{(i * 3 + m) % 11}",
                         ResultColour = won ? "#32e2b2" : "#ff4654",
                         Tooltip = "Haven · Win 13-9",
-                        Rr = variant == Variant.InMatch ? (won ? "+18" : "-15") : null
+                        Rr = showRr ? (won ? "+18" : "-15") : null
                     };
                 })
                 .ToList();
@@ -363,17 +440,14 @@ public static class Layout
                         Image = new Uri(SampleFiles.AgentImagePath(root, i)),
                         Name = $"Agent {i + 1}"
                     },
-                    IgnData = new IgnData
-                    {
-                        Username = i switch
+                    IgnData = SampleName(
+                        i switch
                         {
                             2 => "AVeryLongPlayerName#0001",
                             4 => "----",
                             _ => $"Player {i + 1}#TAG"
-                        },
-                        TrackerDisabled = Visibility.Visible,
-                        TrackerEnabled = Visibility.Collapsed
-                    },
+                        }
+                    ),
                     AccountLevel = levels[i].ToString(CultureInfo.InvariantCulture),
                     PlayerUiData = new PlayerUIData
                     {
@@ -398,31 +472,19 @@ public static class Layout
                 }
             );
         }
+        return players;
+    }
 
-        var left = players.Take(5).ToList();
-        var right = variant == Variant.AgentSelect ? new List<Player>() : players.Skip(5).ToList();
-        return new MatchViewModel
+    // A name as NOWT shows it: linked to the player's tracker, unless it's hidden.
+    private static IgnData SampleName(string name)
+    {
+        var tracker = name == "----" ? null : LiveMatch.TrackerProfile(name);
+        return new IgnData
         {
-            LeftPlayerList = left,
-            RightPlayerList = right,
-            LeftAverage = PlayerHints.AverageRank(left.Select(p => p.RankData.Tiers[0])),
-            RightAverage = PlayerHints.AverageRank(right.Select(p => p.RankData.Tiers[0])),
-            BadgeLegend = PlayerHints.Legend(left.Concat(right)),
-            Match = new MatchDetails
-            {
-                GameMode = variant switch
-                {
-                    Variant.AgentSelect => "Swiftplay",
-                    Variant.LongModeName => "Team Deathmatch",
-                    _ => "Competitive"
-                },
-                Map = "Haven",
-                Server = "Frankfurt (120ms)",
-                ServerPod = "sample",
-                Side = variant == Variant.AgentSelect ? "Defending" : ""
-            },
-            RefreshTime = "90s",
-            RateLimitNotice = variant == Variant.InMatch ? "Riot rate limit: retrying in 42s" : null
+            Username = tracker is null ? name : name + " 🔗",
+            TrackerUri = tracker,
+            TrackerEnabled = tracker is null ? Visibility.Collapsed : Visibility.Visible,
+            TrackerDisabled = tracker is null ? Visibility.Visible : Visibility.Collapsed
         };
     }
 

@@ -530,12 +530,21 @@ public class LiveMatch
         {
             MarkYourParty(playerList);
             AddPlayerParties(playerList);
-            updateProgress(100);
         }
         catch (Exception e)
         {
             Constants.Log.Error("LiveMatchOutputAsync() party colour failed: {e}", e);
         }
+
+        try
+        {
+            await NameYouAndYourPartyAsync(playerList).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Constants.Log.Error("LiveMatchOutputAsync() naming your party failed: {e}", e);
+        }
+        updateProgress(100);
 
         return playerList;
     }
@@ -545,8 +554,10 @@ public class LiveMatch
         Player player = new();
 
         var cardTask = GetCardAsync(riotPlayer.PlayerIdentity.PlayerCardId, index);
-        var historyTask = GetMatchHistoryAsync(riotPlayer.Subject);
-        var playerTask = GetPlayerHistoryAsync(riotPlayer.Subject, seasonData);
+        // Your party can change between matches (a friend joins after their own), so the lobby
+        // asks again every few minutes.
+        var historyTask = GetMatchHistoryAsync(riotPlayer.Subject, PartyDataAge);
+        var playerTask = GetPlayerHistoryAsync(riotPlayer.Subject, seasonData, PartyDataAge);
 
         await Task.WhenAll(cardTask, historyTask, playerTask).ConfigureAwait(false);
 
@@ -615,8 +626,8 @@ public class LiveMatch
 
         ignData.Username = await GetNameServiceGetUsernameAsync(puuid).ConfigureAwait(false);
 
-        var trackerUri = await TrackerAsync(ignData.Username).ConfigureAwait(false);
-
+        // Every named player links to their tracker.gg profile (which says so if it's private).
+        var trackerUri = TrackerProfile(ignData.Username);
         if (trackerUri != null)
         {
             ignData.TrackerEnabled = Visibility.Visible;
@@ -626,6 +637,35 @@ public class LiveMatch
         }
 
         return ignData;
+    }
+
+    public static Uri TrackerProfile(string username) =>
+        string.IsNullOrEmpty(username) || username.StartsWith('#') || username.EndsWith('#')
+            ? null
+            : new Uri("https://tracker.gg/valorant/profile/riot/" + Uri.EscapeDataString(username));
+
+    // The game shows you your own name and your party's even when they hide theirs from other
+    // players, so NOWT does too. Anyone else who hides their name stays hidden: Riot doesn't
+    // allow apps to show it.
+    public static bool ShowsHiddenName(Player player, Guid yourParty) =>
+        player.PlayerUiData is { } ui
+        && (ui.Puuid == Constants.Ppuuid || (yourParty != Guid.Empty && ui.PartyUuid == yourParty));
+
+    private static async Task NameYouAndYourPartyAsync(List<Player> playerList)
+    {
+        var yourParty =
+            playerList.FirstOrDefault(p => p.PlayerUiData?.Puuid == Constants.Ppuuid)?.PlayerUiData.PartyUuid
+            ?? Guid.Empty;
+        await Task.WhenAll(
+                playerList
+                    .Where(p => p.IgnData?.Username == "----" && ShowsHiddenName(p, yourParty))
+                    .Select(
+                        async p =>
+                            p.IgnData = await GetIgcUsernameAsync(p.PlayerUiData.Puuid, false, true)
+                                .ConfigureAwait(false)
+                    )
+            )
+            .ConfigureAwait(false);
     }
 
     private static async Task<IdentityData> GetAgentInfoAsync(Guid agentid)
@@ -880,7 +920,7 @@ public class LiveMatch
         };
     }
 
-    public static async Task<MatchHistoryData> GetMatchHistoryAsync(Guid puuid)
+    public static async Task<MatchHistoryData> GetMatchHistoryAsync(Guid puuid, TimeSpan? maxAge = null)
     {
         MatchHistoryData history =
             new()
@@ -899,7 +939,8 @@ public class LiveMatch
             var response = await DoCachedRequestAsync(
                     Method.Get,
                     $"https://pd.{Constants.Region}.a.pvp.net/mmr/v1/players/{puuid}/competitiveupdates?startIndex=0&endIndex=10&queue=competitive",
-                    true
+                    true,
+                    maxAge: maxAge ?? PlayerDataAge
                 )
                 .ConfigureAwait(false);
             if (!response.IsSuccessful)
@@ -908,6 +949,7 @@ public class LiveMatch
                     "GetMatchHistoryAsync request failed: {e}",
                     response.ErrorException
                 );
+                history.Refused = response.StatusCode == System.Net.HttpStatusCode.TooManyRequests;
                 return history;
             }
 
@@ -952,7 +994,11 @@ public class LiveMatch
         return history;
     }
 
-    private static async Task<RankData> GetPlayerHistoryAsync(Guid puuid, Guid[] seasonData)
+    private static async Task<RankData> GetPlayerHistoryAsync(
+        Guid puuid,
+        Guid[] seasonData,
+        TimeSpan? maxAge = null
+    )
     {
         var rankData = new RankData();
         var ranks = new int[4];
@@ -973,7 +1019,8 @@ public class LiveMatch
         var response = await DoCachedRequestAsync(
                 Method.Get,
                 $"https://pd.{Constants.Region}.a.pvp.net/mmr/v1/players/{puuid}",
-                true
+                true,
+                maxAge: maxAge ?? PlayerDataAge
             )
             .ConfigureAwait(false);
 
@@ -986,7 +1033,10 @@ public class LiveMatch
             );
             // Not cached, so the next refresh tries again.
             if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                rankData.Refused = true;
                 rankData.RankNames[0] = "Rank not loaded: Riot is limiting requests";
+            }
             return rankData;
         }
 
@@ -1059,7 +1109,8 @@ public class LiveMatch
             var leaderboardResponse = await DoCachedRequestAsync(
                     Method.Get,
                     $"https://pd.{Constants.Region}.a.pvp.net/mmr/v1/leaderboards/affinity/{Constants.Shard}/queue/competitive/season/{seasonData[0]}?startIndex=0&size=0",
-                    true
+                    true,
+                    maxAge: PlayerDataAge
                 )
                 .ConfigureAwait(false);
             if (leaderboardResponse.Content != null && leaderboardResponse.IsSuccessful)
@@ -1274,40 +1325,6 @@ public class LiveMatch
         )
             ? time
             : DateTimeOffset.MinValue;
-
-    // Returns the player's tracker.gg profile link if they have made it public (linked their
-    // Riot account on tracker.gg). The API answers 200 for those, 451 for private profiles
-    // and 404 for unknown players. api.tracker.network, used before, now blocks these requests.
-    private static async Task<Uri> TrackerAsync(string username)
-    {
-        if (string.IsNullOrEmpty(username))
-            return null;
-        try
-        {
-            var encodedUsername = Uri.EscapeDataString(username);
-            var url = new Uri(
-                "https://api.tracker.gg/api/v2/valorant/standard/profile/riot/" + encodedUsername
-            );
-            var response = await DoCachedRequestAsync(
-                    Method.Get,
-                    url.ToString(),
-                    false,
-                    false,
-                    false,
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.141 Safari/537.36 OverwolfClient/0.190.0.13",
-                    TimeSpan.FromHours(1)
-                )
-                .ConfigureAwait(false);
-            var numericStatusCode = (short)response.StatusCode;
-            if (numericStatusCode == 200)
-                return new Uri("https://tracker.gg/valorant/profile/riot/" + encodedUsername);
-        }
-        catch (Exception e)
-        {
-            Constants.Log.Error("TrackerAsync Failed: {Exception}", e);
-        }
-        return null;
-    }
 
     private static async Task<PresencesResponse> GetPresencesAsync()
     {

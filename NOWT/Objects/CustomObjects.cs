@@ -233,6 +233,9 @@ public partial class SkinData
 [INotifyPropertyChanged]
 public partial class RankData
 {
+    // Riot refused to send it while limiting requests: it is asked for again after.
+    public bool Refused { get; set; }
+
     [ObservableProperty]
     private int _maxRr = 100;
 
@@ -283,6 +286,9 @@ public partial class MatchHistoryData
 
     // RR gained or lost in each recent ranked match, by match ID.
     public Dictionary<string, int> RrByMatch { get; } = new();
+
+    // Riot refused to send it while limiting requests: it is asked for again after.
+    public bool Refused { get; set; }
 }
 
 public class ValMap
